@@ -1,0 +1,17 @@
+{
+  "erpEquipoId": "(EQUI-002710) - Elevador articulado 2017 JLG 450AJ",
+  "equipoDescripcion": "Elevador articulado 2017 JLG 450AJ",
+  "proveedor": "Facebook",
+  "nombre": "Elevador articulado 2017 JLG 450AJ",
+  "anio": "2017",
+  "modelo": "450AJ",
+  "fotoUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==",
+  "origenCiudad": "Fullerton",
+  "fronteraCiudad": "Mexicali / Calexico",
+  "destinoEstado": "Baja California Norte",
+  "destinoCiudad": "Mexicali",
+  "fechaDisponibilidad": "2026-12-05",
+  "precioCompra": 22500.0,
+  "comprador": "Josue Acosta",
+  "solicitadoPor": "Alma Gabriela Morales"
+}

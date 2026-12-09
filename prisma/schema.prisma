@@ -275,6 +275,16 @@ model SolicitudEstimacion {
   solicitadoPor     String?
   notas             String?
 
+  // Datos para cotizar que manda el ERP (opcionales; solicitudes viejas no los traen)
+  anio                Int?
+  modelo              String?
+  // data URL WebP normalizado (se sirve por /api/foto/estimacion/<id>) o link http(s)
+  fotoUrl             String?
+  fronteraCiudad      String?   // aduana / ciudad frontera de cruce
+  destinoEstado       String?
+  destinoCiudad       String?
+  fechaDisponibilidad DateTime? @db.Date
+
   estatus           String    @default("Pendiente") // Pendiente | Estimada | Cancelada
 
   // Estimados de Logística, en USD

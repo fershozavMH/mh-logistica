@@ -1,4 +1,4 @@
-import { ClipboardList, Clock, CheckCircle2 } from "lucide-react";
+import { ClipboardList, Clock, CheckCircle2, MapPin, CalendarDays } from "lucide-react";
 import TopBar from "@/components/TopBar";
 import { Card, CardHeader, EmptyState, StatCard, Pill } from "@/components/ui";
 import FormEstimacion from "@/components/FormEstimacion";
@@ -11,6 +11,66 @@ import { formatMXN, formatFecha } from "@/lib/constants";
 export const dynamic = "force-dynamic";
 
 type Solicitud = Awaited<ReturnType<typeof getSolicitudes>>[number];
+
+// Ids de las solicitudes que traen foto, sin cargar la imagen (fotoUrl se
+// omite por defecto en Prisma para no inflar la página).
+async function getIdsConFoto() {
+  const filas = await prisma.solicitudEstimacion.findMany({
+    where: { estatus: { not: "Cancelada" }, fotoUrl: { not: null } },
+    select: { id: true },
+  });
+  return new Set(filas.map((f) => f.id));
+}
+
+// La fecha de disponibilidad es un día (columna DATE): se muestra en UTC para
+// que no se recorra un día atrás en la hora de México.
+function formatDia(d: Date | null) {
+  if (!d) return null;
+  return new Intl.DateTimeFormat("es-MX", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }).format(d);
+}
+
+// Ruta, disponibilidad y ficha del equipo: lo que Logística necesita para cotizar.
+function DatosParaCotizar({ s, conFoto }: { s: Solicitud; conFoto: boolean }) {
+  const destino = [s.destinoCiudad, s.destinoEstado].filter(Boolean).join(", ");
+  const disponible = formatDia(s.fechaDisponibilidad);
+  const ficha = [s.anio && `Año ${s.anio}`, s.modelo && `Modelo ${s.modelo}`, s.solicitadoPor && `Pidió: ${s.solicitadoPor}`].filter(Boolean);
+  return (
+    <div className="flex gap-3">
+      {conFoto && (
+        <a href={`/api/foto/estimacion/${s.id}`} target="_blank" rel="noopener noreferrer" className="shrink-0" title="Ver foto">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={`/api/foto/estimacion/${s.id}?t=thumb`}
+            alt={`Foto de ${s.equipoDescripcion}`}
+            loading="lazy"
+            className="h-16 w-16 rounded-lg object-cover border border-border bg-surface-muted"
+          />
+        </a>
+      )}
+      <div className="space-y-1 text-sm">
+        <p className="flex flex-wrap items-center gap-x-2 text-ink-secondary">
+          <MapPin size={14} className="text-ink-muted" />
+          <span>
+            <span className="text-ink-muted">Origen:</span> {s.origenCiudad ?? "—"}
+          </span>
+          <span className="text-ink-muted">→</span>
+          <span>
+            <span className="text-ink-muted">Frontera:</span> {s.fronteraCiudad ?? "—"}
+          </span>
+          <span className="text-ink-muted">→</span>
+          <span>
+            <span className="text-ink-muted">Destino:</span> {destino || "—"}
+          </span>
+        </p>
+        <p className="flex items-center gap-2 text-ink-secondary">
+          <CalendarDays size={14} className="text-ink-muted" />
+          <span className="text-ink-muted">Disponible:</span> {disponible ?? "—"}
+        </p>
+        {ficha.length > 0 && <p className="text-xs text-ink-muted">{ficha.join(" · ")}</p>}
+      </div>
+    </div>
+  );
+}
 
 function getSolicitudes() {
   return prisma.solicitudEstimacion.findMany({
@@ -34,7 +94,7 @@ function FormularioEstimacion({ s, soloLectura }: { s: Solicitud; soloLectura: b
 }
 
 export default async function PorCotizarPage() {
-  const [solicitudes, soloLectura] = await Promise.all([getSolicitudes(), esSoloLectura()]);
+  const [solicitudes, soloLectura, idsConFoto] = await Promise.all([getSolicitudes(), esSoloLectura(), getIdsConFoto()]);
   const pendientes = solicitudes.filter((s) => s.estatus === "Pendiente");
   const estimadas = solicitudes.filter((s) => s.estatus === "Estimada");
   const sinEnviar = estimadas.filter((s) => !s.erpEnviado).length;
@@ -72,7 +132,6 @@ export default async function PorCotizarPage() {
                     {[
                       s.serie && `Serie ${s.serie}`,
                       s.proveedor,
-                      s.origenCiudad,
                       s.precioCompra != null && `Compra ${formatMXN(s.precioCompra)}`,
                       s.comprador && `Comprador: ${s.comprador}`,
                       `Pedida ${formatFecha(s.createdAt)}`,
@@ -80,6 +139,7 @@ export default async function PorCotizarPage() {
                       .filter(Boolean)
                       .join(" · ")}
                   </p>
+                  <DatosParaCotizar s={s} conFoto={idsConFoto.has(s.id)} />
                   {s.notas && <p className="text-sm text-ink-secondary">“{s.notas}”</p>}
                   <FormularioEstimacion s={s} soloLectura={soloLectura} />
                 </div>
@@ -101,6 +161,7 @@ export default async function PorCotizarPage() {
                     <Pill tone="blue">{s.erpEquipoId}</Pill>
                     <Pill tone={s.erpEnviado ? "gray" : "orange"}>{s.erpEnviado ? "Enviada al ERP" : "No confirmada por el ERP"}</Pill>
                   </div>
+                  <DatosParaCotizar s={s} conFoto={idsConFoto.has(s.id)} />
                   <p className="text-xs text-ink-muted">
                     Estimó {s.estimadoPor} el {formatFecha(s.estimadoAt)} · Flete USA {formatMXN(s.estFleteUSA ?? 0)} · Importación{" "}
                     {formatMXN(s.estImportacion ?? 0)}

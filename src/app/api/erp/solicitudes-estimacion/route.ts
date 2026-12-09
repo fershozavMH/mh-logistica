@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { verificarPeticionERP, leerJSON, respuestaError, mensajeValidacion, ipDe } from "@/lib/erp-auth";
-import { textoCorto, monto } from "@/lib/validacion";
+import { solicitudSchema } from "@/lib/solicitud-estimacion";
+import { normalizarFoto } from "@/lib/imagenes";
 import { registrarAuditoria } from "@/lib/audit";
 import { codigoEquipo } from "@/lib/erp-equipo";
 
@@ -17,7 +17,14 @@ import { codigoEquipo } from "@/lib/erp-equipo";
 //   "equipoDescripcion": "Trompo Revolvedor 2007 Peterbilt 357",
 //   "serie": "9698",
 //   "proveedor": "RITCHIE BROS AUCTIONEERS",
+//   "anio": "2017",                             // número o texto
+//   "modelo": "450AJ",
+//   "fotoUrl": "data:image/jpeg;base64,..."     // o link http(s)
 //   "origenCiudad": "Houston, TX",
+//   "fronteraCiudad": "Mexicali / Calexico",    // aduana / frontera de cruce
+//   "destinoEstado": "Baja California Norte",
+//   "destinoCiudad": "Mexicali",
+//   "fechaDisponibilidad": "2026-12-05",
 //   "precioCompra": 21025.00,
 //   "comprador": "Josue Acosta",
 //   "solicitadoPor": "Nombre de quien la pidió",
@@ -37,18 +44,6 @@ import { codigoEquipo } from "@/lib/erp-equipo";
 //
 // Respuesta: { "ok": true, "id": "<id interno>", "estatus": "Pendiente", "creada": true }
 
-const solicitudSchema = z.object({
-  erpEquipoId: z.string({ message: "es obligatorio" }).trim().min(1, "es obligatorio").max(100),
-  equipoDescripcion: textoCorto(),
-  serie: textoCorto(100),
-  proveedor: textoCorto(),
-  origenCiudad: textoCorto(150),
-  precioCompra: monto.optional(),
-  comprador: textoCorto(150),
-  solicitadoPor: textoCorto(150),
-  notas: textoCorto(1000),
-  cancelar: z.boolean().optional(),
-});
 
 export async function POST(req: NextRequest) {
   const bloqueo = verificarPeticionERP(req);
@@ -99,6 +94,13 @@ export async function POST(req: NextRequest) {
       comprador: d.comprador,
       solicitadoPor: d.solicitadoPor,
       notas: d.notas,
+      anio: d.anio,
+      modelo: d.modelo,
+      fronteraCiudad: d.fronteraCiudad,
+      destinoEstado: d.destinoEstado,
+      destinoCiudad: d.destinoCiudad,
+      fechaDisponibilidad: d.fechaDisponibilidad,
+      fotoUrl: await fotoParaGuardar(d.fotoUrl, d.erpEquipoId),
     };
 
     const solicitud = existente
@@ -110,7 +112,7 @@ export async function POST(req: NextRequest) {
           data: {
             ...campos,
             erpEquipoId: d.erpEquipoId,
-            equipoDescripcion: d.equipoDescripcion ?? "Equipo sin descripción",
+            equipoDescripcion: d.equipoDescripcion ?? d.nombre ?? "Equipo sin descripción",
           },
         });
 
@@ -140,5 +142,26 @@ export async function POST(req: NextRequest) {
       detalle: err instanceof Error ? err.message : "Error desconocido",
     });
     return respuestaError(500, "Error interno al guardar la solicitud en MH Logística.");
+  }
+}
+
+// Data URL → WebP normalizado (máx. 1200 px, sin EXIF). Un link http(s) se
+// guarda tal cual. Si la foto no es una imagen válida no se rechaza la
+// solicitud: se guarda sin foto y queda en la bitácora. undefined = no se
+// toca la foto que ya tenía (Prisma ignora undefined).
+async function fotoParaGuardar(foto: string | undefined, equipo: string): Promise<string | undefined> {
+  if (!foto) return undefined;
+  if (/^https?:\/\//i.test(foto)) return foto;
+  try {
+    return (await normalizarFoto(foto)) ?? undefined;
+  } catch (err) {
+    await registrarAuditoria({
+      accion: "erp.entrante.estimacion.foto_invalida",
+      entidad: "SolicitudEstimacion",
+      entidadId: equipo,
+      usuario: "ERP",
+      detalle: err instanceof Error ? err.message : "Foto inválida",
+    });
+    return undefined;
   }
 }
