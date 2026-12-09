@@ -15,6 +15,7 @@ const crearCliente = () =>
     omit: {
       shipment: { fotoUrl: true, fotoThumb: true },
       cotizacion: { fotoUrl: true },
+      solicitudEstimacion: { fotoUrl: true },
       documento: { archivoUrl: true },
     },
   });
