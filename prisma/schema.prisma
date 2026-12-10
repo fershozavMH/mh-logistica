@@ -509,6 +509,7 @@ model Comment {
   tipo              String    @default("comentario") // comentario | recordatorio
   autor             String?
   resuelto          Boolean   @default(false)
+  visibleCliente    Boolean   @default(false) // se muestra en el link público del cliente
   createdAt         DateTime  @default(now())
 
   @@index([shipmentId])

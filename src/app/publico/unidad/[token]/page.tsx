@@ -11,7 +11,8 @@ export const dynamic = "force-dynamic";
 // Ficha pública de seguimiento de UNA unidad, para compartir con el cliente
 // dueño de ese equipo — sin clave de acceso. Solo trae lo que ya selecciona
 // getShipmentPublicoByToken() (sin costos, proveedores, datos bancarios ni
-// comentarios internos de Logística). Sidebar/MobileNav se ocultan solos
+// comentarios internos de Logística; solo las notas marcadas "Visible para el
+// cliente"). Sidebar/MobileNav se ocultan solos
 // para cualquier ruta /publico (ver Sidebar.tsx y MobileNav.tsx).
 // El link lleva un token aleatorio por unidad (no el folio consecutivo), así
 // que no se puede adivinar el de otra unidad. Los links viejos con folio ya
@@ -101,6 +102,20 @@ export default async function UnidadPublicaPage({ params }: { params: Promise<{ 
                 />
                 <div className="h-3" />
               </div>
+
+              {shipment.comments.length > 0 && (
+                <div className="border-t border-border">
+                  <CardHeader title="Notas de Machinery Hunters" />
+                  <ul className="divide-y divide-border">
+                    {shipment.comments.map((c) => (
+                      <li key={c.id} className="px-5 py-3">
+                        <p className="text-sm text-ink-primary whitespace-pre-line">{c.texto}</p>
+                        <p className="text-xs text-ink-muted mt-0.5">{formatFecha(c.createdAt)}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </Card>
           )}
         </div>

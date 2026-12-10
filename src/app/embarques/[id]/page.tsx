@@ -29,6 +29,7 @@ import {
   eliminarOrdenDePago,
   createComment,
   resolveComment,
+  setComentarioVisibleCliente,
   deleteShipment,
   actualizarCatalogoProveedores,
 } from "@/lib/actions";
@@ -721,6 +722,10 @@ export default async function EmbarqueDetallePage({ params }: { params: Promise<
               <form action={createComment} className="p-5 space-y-3 border-b border-border">
                 <input type="hidden" name="shipmentId" value={shipment.id} />
                 <textarea name="texto" required placeholder="Escribe un comentario…" className="w-full rounded-lg border border-border px-3 py-2 text-sm min-h-16" />
+                <label className="flex items-center gap-2 text-sm text-ink-secondary">
+                  <input type="checkbox" name="visibleCliente" className="h-4 w-4 rounded border-border" />
+                  Visible para el cliente <span className="text-xs text-ink-muted">(se muestra en su link de seguimiento)</span>
+                </label>
                 <div className="flex gap-3">
                   <input name="autor" placeholder="Tu nombre" className="flex-1 rounded-lg border border-border px-3 py-2 text-sm" />
                   <SubmitButton className="rounded-lg bg-gray-900 text-white text-sm font-medium px-4 py-2">Agregar</SubmitButton>
@@ -738,12 +743,24 @@ export default async function EmbarqueDetallePage({ params }: { params: Promise<
                       <p className="text-xs text-ink-muted mt-0.5">
                         {c.autor ?? "Sin autor"} · {formatFecha(c.createdAt)} {c.tipo === "recordatorio" && "· Recordatorio"}
                       </p>
+                      {c.visibleCliente && (
+                        <span className="inline-block mt-1 rounded-full bg-green-100 text-green-800 text-[11px] font-medium px-2 py-0.5">Visible para el cliente</span>
+                      )}
                     </div>
-                    {!soloLectura && !c.resuelto && c.tipo === "recordatorio" && (
-                      <form action={resolveComment.bind(null, c.id)}>
-                        <SubmitButton className="text-xs text-brand-blue-700 hover:underline shrink-0">Resolver</SubmitButton>
-                      </form>
-                    )}
+                    <div className="flex flex-col items-end gap-1 shrink-0">
+                      {!soloLectura && !c.resuelto && c.tipo === "recordatorio" && (
+                        <form action={resolveComment.bind(null, c.id)}>
+                          <SubmitButton className="text-xs text-brand-blue-700 hover:underline">Resolver</SubmitButton>
+                        </form>
+                      )}
+                      {!soloLectura && (
+                        <form action={setComentarioVisibleCliente.bind(null, c.id, !c.visibleCliente)}>
+                          <SubmitButton className="text-xs text-brand-blue-700 hover:underline">
+                            {c.visibleCliente ? "Ocultar al cliente" : "Mostrar al cliente"}
+                          </SubmitButton>
+                        </form>
+                      )}
+                    </div>
                   </li>
                 ))}
               </ul>
