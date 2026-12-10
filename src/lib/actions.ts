@@ -1062,6 +1062,8 @@ export async function createComment(formData: FormData) {
       tipo: str(formData, "tipo") ?? "comentario",
       autor: str(formData, "autor"),
       fechaRecordatorio: dateOrNull(formData, "fechaRecordatorio"),
+      // Solo notas de una unidad pueden ir al link del cliente.
+      visibleCliente: !!str(formData, "shipmentId") && formData.get("visibleCliente") === "on",
     },
   });
 
@@ -1077,6 +1079,15 @@ export async function resolveComment(id: string) {
   await prisma.comment.update({ where: { id }, data: { resuelto: true } });
   revalidatePath("/");
   revalidatePath("/reportes");
+}
+
+// Marca o desmarca una nota para que el cliente la vea en su link público.
+export async function setComentarioVisibleCliente(id: string, visible: boolean) {
+  await requireFullAccess();
+  const comment = await prisma.comment.update({ where: { id }, data: { visibleCliente: visible } });
+  if (comment.shipmentId) {
+    revalidatePath(`/embarques/${comment.shipmentId}`);
+  }
 }
 
 export async function updateComment(formData: FormData) {

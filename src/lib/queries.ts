@@ -286,7 +286,8 @@ export async function getShipment(id: string) {
 
 // Para la ficha pública de seguimiento por cliente (/publico/unidad/[token]):
 // solo los campos que un cliente externo debería ver — nada de costos,
-// proveedores, datos bancarios ni comentarios internos de Logística.
+// proveedores, datos bancarios ni comentarios internos de Logística (solo las
+// notas marcadas como visibles para el cliente).
 export async function getShipmentPublicoByToken(tokenPublico: string) {
   return prisma.shipment.findUnique({
     where: { tokenPublico },
@@ -308,6 +309,12 @@ export async function getShipmentPublicoByToken(tokenPublico: string) {
       tiempoCicloDias: true,
       createdAt: true,
       statusEvents: { select: { estatusNuevo: true, fecha: true }, orderBy: { fecha: "asc" } },
+      // Solo las notas que Logística marcó "Visible para el cliente".
+      comments: {
+        where: { visibleCliente: true },
+        select: { id: true, texto: true, createdAt: true },
+        orderBy: { createdAt: "desc" },
+      },
     },
   });
 }
