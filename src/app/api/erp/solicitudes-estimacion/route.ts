@@ -96,6 +96,7 @@ export async function POST(req: NextRequest) {
       notas: d.notas,
       anio: d.anio,
       modelo: d.modelo,
+      categoria: d.categoria,
       fronteraCiudad: d.fronteraCiudad,
       destinoEstado: d.destinoEstado,
       destinoCiudad: d.destinoCiudad,
@@ -106,7 +107,14 @@ export async function POST(req: NextRequest) {
     const solicitud = existente
       ? await prisma.solicitudEstimacion.update({
           where: { erpEquipoId: d.erpEquipoId },
-          data: { ...campos, estatus: "Pendiente" },
+          // Si ya estaba cotizada, Compras la está pidiendo otra vez: empieza
+          // un ciclo nuevo para el tiempo de respuesta. Si seguía pendiente,
+          // se respeta la hora del primer pedido.
+          data: {
+            ...campos,
+            estatus: "Pendiente",
+            ...(existente.estatus !== "Pendiente" ? { solicitadaAt: new Date() } : {}),
+          },
         })
       : await prisma.solicitudEstimacion.create({
           data: {

@@ -19,6 +19,7 @@ import { calcularTimelineEstatus } from "@/lib/ciclo";
 import { analisisMovimientoHoy } from "@/lib/analisis";
 import { createComment, updateComment, deleteComment } from "@/lib/actions";
 import { esSoloLectura } from "@/lib/auth-server";
+import { getTiemposCotizacion, formatoDuracion, type TiemposCotizacion } from "@/lib/tiempos-cotizacion";
 
 const MAX_COMENTARIOS_POR_UNIDAD = 3;
 
@@ -266,6 +267,52 @@ function TiempoPorCategoria({
   );
 }
 
+function TiempoParaCotizar({ t, periodo }: { t: TiemposCotizacion; periodo: string }) {
+  const sinCategoria = t.porCategoria.length === 1 && t.porCategoria[0].categoria === "Sin categoría";
+  return (
+    <Card>
+      <CardHeader
+        title="Tiempo para cotizar"
+        subtitle="Desde que Compras pide la estimación en el ERP hasta que Logística manda el primer estimado (las correcciones no cuentan)"
+      />
+      <div className="p-5 grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div>
+          <p className="text-2xl font-semibold text-ink-primary">{formatoDuracion(t.periodo.promedioHoras)}</p>
+          <p className="text-xs text-ink-muted">Promedio {periodo}</p>
+        </div>
+        <div>
+          <p className="text-2xl font-semibold text-ink-primary">{t.periodo.n}</p>
+          <p className="text-xs text-ink-muted">Cotizaciones {periodo}</p>
+        </div>
+        <div>
+          <p className="text-2xl font-semibold text-ink-primary">
+            {formatoDuracion(t.periodo.minHoras)} – {formatoDuracion(t.periodo.maxHoras)}
+          </p>
+          <p className="text-xs text-ink-muted">Más rápida – más lenta</p>
+        </div>
+        <div>
+          <p className="text-2xl font-semibold text-ink-primary">{formatoDuracion(t.anio.promedioHoras)}</p>
+          <p className="text-xs text-ink-muted">Promedio del año ({t.anio.n})</p>
+        </div>
+      </div>
+      {t.porCategoria.length > 0 && !sinCategoria && (
+        <div className="border-t border-border">
+          <ul className="divide-y divide-border">
+            {t.porCategoria.map((c) => (
+              <li key={c.categoria} className="px-5 py-2 flex items-center justify-between text-sm">
+                <span className="text-ink-secondary">{c.categoria}</span>
+                <span className="text-ink-primary">
+                  {formatoDuracion(c.resumen.promedioHoras)} <span className="text-xs text-ink-muted">({c.resumen.n})</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 function analisisCiclo(etapasPromedio: { estatus: string; promedioDias: number; n: number }[]) {
   // "Agencia" se queda aparte del ciclo logístico (ver arriba) — se excluye
   // de este análisis porque ya tiene su propio dato (Promedio en Agencia).
@@ -436,6 +483,7 @@ export default async function ReportesPage({
   ];
 
   const activo = vista === "semanal" ? semanal : vista === "mensual" ? mensual : null;
+  const tiemposCotizacion = activo ? await getTiemposCotizacion(activo.from, activo.to) : null;
 
   return (
     <>
@@ -746,6 +794,8 @@ export default async function ReportesPage({
             </Card>
 
             <CostosPorConcepto costos={activo.costosPorConcepto} fuente={activo.costosPorConceptoFuente} />
+
+            {tiemposCotizacion && <TiempoParaCotizar t={tiemposCotizacion} periodo={vista === "mensual" ? "del mes" : "de la semana"} />}
 
             {vista === "mensual" && <CostoPromedio costos={activo.costoPromedioPorConcepto} />}
             {vista === "mensual" && <CostosPorCategoria filas={activo.costosPorCategoria} />}

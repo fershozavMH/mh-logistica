@@ -1306,11 +1306,22 @@ export async function capturarEstimacion(formData: FormData) {
   if (!id) throw new Error("Falta la solicitud.");
   const fleteUSA = num(formData, "estFleteUSA");
   const importacion = num(formData, "estImportacion");
-  validarMontos({ "Flete USA": fleteUSA, Importación: importacion });
-  if (fleteUSA === 0 && importacion === 0) throw new Error("Captura al menos el flete o la importación.");
+  const fleteMX = num(formData, "estFleteMX");
+  const monedaMX = str(formData, "estFleteMXMoneda") === "USD" ? "USD" : "MXN";
+  const tipoCambio = num(formData, "estTipoCambio");
+  validarMontos({ "Flete USA": fleteUSA, Importación: importacion, "Flete MX": fleteMX });
+  if (fleteUSA === 0 && importacion === 0 && fleteMX === 0) {
+    throw new Error("Captura al menos un monto: flete USA, importación o flete MX.");
+  }
+  // El flete mexicano en pesos se convierte a USD con el tipo de cambio del
+  // día que captura Logística (el resto del estimado va en USD).
+  if (fleteMX > 0 && monedaMX === "MXN" && !(tipoCambio >= 5 && tipoCambio <= 50)) {
+    throw new Error("Captura el tipo de cambio del día (pesos por dólar) para el flete MX en pesos.");
+  }
+  const fleteMXUSD = fleteMX === 0 ? 0 : monedaMX === "USD" ? fleteMX : Math.round((fleteMX / tipoCambio) * 100) / 100;
   // tope de seguridad: un estimado de más de 1 millón de USD por concepto es
   // casi seguro un error de captura (dígitos de más)
-  if (fleteUSA > 1_000_000 || importacion > 1_000_000) {
+  if (fleteUSA > 1_000_000 || importacion > 1_000_000 || fleteMXUSD > 1_000_000) {
     throw new Error("Un monto pasa de 1,000,000 USD; revisa que no tenga dígitos de más.");
   }
   const estimadoPor = await nombreSesion();
@@ -1319,24 +1330,50 @@ export async function capturarEstimacion(formData: FormData) {
   if (!actual) throw new Error("Solicitud no encontrada.");
   if (actual.estatus === "Cancelada") throw new Error("Compras canceló esta solicitud.");
 
+  const ahora = new Date();
   await prisma.solicitudEstimacion.update({
     where: { id },
     data: {
       estFleteUSA: fleteUSA,
       estImportacion: importacion,
+      estFleteMX: fleteMX || null,
+      estFleteMXMoneda: fleteMX ? monedaMX : null,
+      estTipoCambio: fleteMX && monedaMX === "MXN" ? tipoCambio : null,
+      estFleteMXUSD: fleteMX ? fleteMXUSD : null,
       estimadoPor,
-      estimadoAt: new Date(),
+      estimadoAt: ahora,
       estatus: "Estimada",
       erpEnviado: false,
       erpError: null,
     },
   });
+  // Tiempo de respuesta: solo cuenta la primera cotización después de que
+  // Compras la pidió; las correcciones de una ya cotizada no son ciclo nuevo.
+  if (actual.estatus === "Pendiente") {
+    await prisma.estimacionCiclo.create({
+      data: {
+        solicitudId: id,
+        erpEquipoId: actual.erpEquipoId,
+        categoria: actual.categoria,
+        solicitadaAt: actual.solicitadaAt,
+        cotizadaAt: ahora,
+        horas: Math.max(0, (ahora.getTime() - actual.solicitadaAt.getTime()) / 3_600_000),
+        cotizadoPor: estimadoPor,
+      },
+    });
+  }
   await registrarAuditoria({
-    accion: "estimacion.capturar",
+    accion: actual.estatus === "Pendiente" ? "estimacion.capturar" : "estimacion.corregir",
     entidad: "SolicitudEstimacion",
     entidadId: actual.erpEquipoId,
     usuario: await usuarioBitacora(),
-    detalle: `Flete USA ${fleteUSA} · Importación ${importacion}`,
+    detalle: [
+      `Flete USA ${fleteUSA}`,
+      `Importación ${importacion}`,
+      fleteMX ? `Flete MX ${fleteMX} ${monedaMX}${monedaMX === "MXN" ? ` (TC ${tipoCambio} = ${fleteMXUSD} USD)` : ""}` : null,
+    ]
+      .filter(Boolean)
+      .join(" · "),
   });
   // Lo cotizado pasa a Operaciones → Pendiente con los datos del equipo. Si
   // falla, el estimado ya quedó guardado y se manda al ERP igual.
@@ -1376,7 +1413,8 @@ async function operacionDesdeEstimacion(solicitudId: string) {
   if (!sol) return;
   const usuario = await nombreSesion();
   const resumen = [
-    `Estimado de Logística: Flete USA ${usd(sol.estFleteUSA)} · Importación ${usd(sol.estImportacion)}`,
+    `Estimado de Logística: Flete USA ${usd(sol.estFleteUSA)} · Importación ${usd(sol.estImportacion)}` +
+      (sol.estFleteMXUSD != null ? ` · Flete MX ${usd(sol.estFleteMXUSD)}` : ""),
     sol.precioCompra != null && `Precio de compra ${usd(sol.precioCompra)}`,
     sol.comprador && `Comprador: ${sol.comprador}`,
     sol.solicitadoPor && `Pidió: ${sol.solicitadoPor}`,

@@ -62,3 +62,9 @@ test("la foto del ejemplo se normaliza a WebP antes de guardarse", async () => {
   assert.match(webp ?? "", /^data:image\/webp;base64,/);
   await assert.rejects(normalizarFoto("data:image/jpeg;base64,bm8gZXMgdW5hIGltYWdlbg=="));
 });
+
+test("acepta categoria opcional", () => {
+  const r = solicitudSchema.safeParse({ erpEquipoId: "(EQUI-1) - X", categoria: "Retroexcavadora" });
+  assert.ok(r.success);
+  assert.equal(r.data.categoria, "Retroexcavadora");
+});

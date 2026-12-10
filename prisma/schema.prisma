@@ -284,12 +284,25 @@ model SolicitudEstimacion {
   destinoEstado       String?
   destinoCiudad       String?
   fechaDisponibilidad DateTime? @db.Date
+  // Tipo de máquina (retro, grúa, elevador...) para separar los tiempos de
+  // cotización por categoría; opcional hasta que el ERP lo mande.
+  categoria           String?
 
   estatus           String    @default("Pendiente") // Pendiente | Estimada | Cancelada
+  // Cuándo se pidió por última vez (alta o reapertura desde el ERP). Con
+  // cotizadaAt da el tiempo de respuesta de Logística.
+  solicitadaAt      DateTime  @default(now())
 
   // Estimados de Logística, en USD
   estFleteUSA       Float?
   estImportacion    Float?
+  // Flete mexicano: monto tal como se capturó (MXN o USD) y el tipo de
+  // cambio del día si fue en pesos. estFleteMXUSD es el equivalente en USD
+  // que se manda al ERP junto con los demás estimados.
+  estFleteMX        Float?
+  estFleteMXMoneda  String?   // MXN | USD
+  estTipoCambio     Float?
+  estFleteMXUSD     Float?
   estimadoPor       String?
   estimadoAt        DateTime?
 
@@ -301,7 +314,28 @@ model SolicitudEstimacion {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
+  ciclos            EstimacionCiclo[]
+
   @@index([estatus])
+}
+
+// Una vuelta pedido → cotizado de una solicitud de estimación. Las
+// correcciones posteriores no crean ciclo nuevo (no cuentan como tiempo de
+// respuesta); una reapertura de Compras sí. Base de los promedios de tiempo
+// para cotizar en Reportes.
+model EstimacionCiclo {
+  id            String              @id @default(cuid())
+  solicitudId   String
+  solicitud     SolicitudEstimacion @relation(fields: [solicitudId], references: [id], onDelete: Cascade)
+  erpEquipoId   String
+  categoria     String?
+  solicitadaAt  DateTime
+  cotizadaAt    DateTime
+  horas         Float               // cotizadaAt - solicitadaAt, en horas
+  cotizadoPor   String?
+  createdAt     DateTime            @default(now())
+
+  @@index([cotizadaAt])
 }
 
 // Catálogo de proveedores del ERP (log_proveedores). El ERP manda: aquí solo

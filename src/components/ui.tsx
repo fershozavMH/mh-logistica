@@ -170,9 +170,10 @@ export function MoneyInput({
   );
 }
 
-export function Pill({ children, tone = "gray" }: { children: React.ReactNode; tone?: "gray" | "blue" | "orange" }) {
+export function Pill({ children, tone = "gray" }: { children: React.ReactNode; tone?: "gray" | "blue" | "orange" | "green" }) {
   const tones: Record<string, string> = {
     gray: "bg-gray-100 text-gray-700",
+    green: "bg-green-100 text-green-800",
     blue: "bg-brand-blue-50 text-brand-blue-700",
     orange: "bg-brand-orange-50 text-brand-orange-700",
   };

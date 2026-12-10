@@ -21,3 +21,10 @@ export function fotoPublicaSrc(s: { tokenPublico: string; updatedAt: Date | stri
 export function cotizacionFotoSrc(c: { id: string }, tamano: "thumb" | "full" = "full") {
   return `/api/foto/cotizacion/${encodeURIComponent(c.id)}?t=${tamano}`;
 }
+
+// El link público de una unidad deja de mostrar el seguimiento cuando la
+// unidad se entrega (acuerdo con Logística, 10-dic-2026): el ciclo terminó y
+// así no sigue generando consultas ni fotos.
+export function linkPublicoVencido(u: { estatus: string }) {
+  return u.estatus === "Entregado";
+}

@@ -490,6 +490,18 @@ export async function enviarEstimacionAlERP(solicitudId: string): Promise<{ ok: 
         equipoId: s.erpEquipoNombre ?? s.erpEquipoId,
         moneda: "USD",
         estimados: { fleteUSA: s.estFleteUSA ?? 0, importacion: s.estImportacion ?? 0 },
+        // Flete mexicano (nuevo, aparte para no mover las llaves que ya lee el
+        // ERP): montoUSD es lo que suma al estimado; monto/moneda/tipoCambio
+        // es lo que capturó Logística. null si no se cotizó.
+        fleteMX:
+          s.estFleteMXUSD != null
+            ? {
+                montoUSD: s.estFleteMXUSD,
+                monto: s.estFleteMX,
+                moneda: s.estFleteMXMoneda,
+                tipoCambio: s.estTipoCambio,
+              }
+            : null,
         estimadoPor: s.estimadoPor,
         fecha: s.estimadoAt,
       },

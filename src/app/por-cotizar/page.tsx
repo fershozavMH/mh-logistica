@@ -8,6 +8,18 @@ import { prisma } from "@/lib/prisma";
 import { esSoloLectura } from "@/lib/auth-server";
 import { formatMXN, formatFecha } from "@/lib/constants";
 
+const usd = (n: number | null | undefined) =>
+  (n ?? 0).toLocaleString("es-MX", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
+const mxn = (n: number | null | undefined) =>
+  (n ?? 0).toLocaleString("es-MX", { style: "currency", currency: "MXN", minimumFractionDigits: 2 });
+
+// "Flete MX $125,000.00 MXN (TC 18.20 = $6,868.13 USD)" o "Flete MX $7,000.00 USD"
+function textoFleteMX(s: { estFleteMX: number | null; estFleteMXMoneda: string | null; estTipoCambio: number | null; estFleteMXUSD: number | null }) {
+  if (s.estFleteMXUSD == null) return "Flete MX sin capturar";
+  if (s.estFleteMXMoneda === "MXN") return `Flete MX ${mxn(s.estFleteMX)} MXN (TC ${s.estTipoCambio} = ${usd(s.estFleteMXUSD)})`;
+  return `Flete MX ${usd(s.estFleteMXUSD)}`;
+}
+
 export const dynamic = "force-dynamic";
 
 type Solicitud = Awaited<ReturnType<typeof getSolicitudes>>[number];
@@ -87,6 +99,9 @@ function FormularioEstimacion({ s, soloLectura }: { s: Solicitud; soloLectura: b
       equipo={s.erpEquipoId}
       fleteUSA={s.estFleteUSA}
       importacion={s.estImportacion}
+      fleteMX={s.estFleteMX}
+      monedaMX={s.estFleteMXMoneda}
+      tipoCambio={s.estTipoCambio}
       estimada={s.estatus === "Estimada"}
       accion={capturarEstimacion}
     />
@@ -116,7 +131,10 @@ export default async function PorCotizarPage() {
         </div>
 
         <Card>
-          <CardHeader title="Pendientes de estimar" subtitle="Captura el flete y la importación estimados; se mandan al ERP al enviar" />
+          <CardHeader
+            title="Pendientes de estimar"
+            subtitle="Captura flete USA, importación y flete MX; se mandan al ERP al darle Actualizar y enviar"
+          />
           {pendientes.length === 0 ? (
             <EmptyState text="No hay equipos por cotizar." />
           ) : (
@@ -149,7 +167,7 @@ export default async function PorCotizarPage() {
         </Card>
 
         <Card>
-          <CardHeader title="Estimadas" subtitle="Se pueden corregir y volver a enviar" />
+          <CardHeader title="Cotizadas" subtitle="Ya enviadas al ERP. Si hubo un error, usa Corregir y vuelve a enviar" />
           {estimadas.length === 0 ? (
             <EmptyState text="Todavía no hay estimaciones enviadas." />
           ) : (
@@ -159,12 +177,12 @@ export default async function PorCotizarPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-semibold text-sm">{s.equipoDescripcion}</p>
                     <Pill tone="blue">{s.erpEquipoId}</Pill>
-                    <Pill tone={s.erpEnviado ? "gray" : "orange"}>{s.erpEnviado ? "Enviada al ERP" : "No confirmada por el ERP"}</Pill>
+                    {s.erpEnviado ? <Pill tone="green">✓ Cotizado</Pill> : <Pill tone="orange">No confirmada por el ERP</Pill>}
                   </div>
                   <DatosParaCotizar s={s} conFoto={idsConFoto.has(s.id)} />
                   <p className="text-xs text-ink-muted">
-                    Estimó {s.estimadoPor} el {formatFecha(s.estimadoAt)} · Flete USA {formatMXN(s.estFleteUSA ?? 0)} · Importación{" "}
-                    {formatMXN(s.estImportacion ?? 0)}
+                    Estimó {s.estimadoPor} el {formatFecha(s.estimadoAt)} · Flete USA {usd(s.estFleteUSA)} · Importación{" "}
+                    {usd(s.estImportacion)} · {textoFleteMX(s)}
                   </p>
                   {!s.erpEnviado && s.erpError && <p className="text-xs text-red-600">{s.erpError}</p>}
                   {!soloLectura && !s.erpEnviado && (
@@ -176,8 +194,11 @@ export default async function PorCotizarPage() {
                     </form>
                   )}
                   {!soloLectura && (
-                    <details>
-                      <summary className="text-xs text-brand-blue-700 cursor-pointer">Corregir estimado</summary>
+                    <details className="group">
+                      <summary className="inline-flex cursor-pointer list-none items-center rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 group-open:bg-gray-500 [&::-webkit-details-marker]:hidden">
+                        <span className="group-open:hidden">Corregir</span>
+                        <span className="hidden group-open:inline">Cancelar corrección</span>
+                      </summary>
                       <div className="pt-3">
                         <FormularioEstimacion s={s} soloLectura={soloLectura} />
                       </div>

@@ -69,6 +69,8 @@ export const solicitudSchema = z.preprocess(sinNulos, z.object({
   proveedor: textoCorto(),
   anio,
   modelo: textoCorto(100),
+  // tipo de máquina (retro, grúa, elevador...) para los tiempos por categoría
+  categoria: textoCorto(100),
   fotoUrl: foto,
   origenCiudad: textoCorto(150),
   fronteraCiudad: textoCorto(150),
