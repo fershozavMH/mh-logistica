@@ -1085,6 +1085,7 @@ export async function resolveComment(id: string) {
 export async function setComentarioVisibleCliente(id: string, visible: boolean) {
   await requireFullAccess();
   const comment = await prisma.comment.update({ where: { id }, data: { visibleCliente: visible } });
+  revalidatePath("/reportes");
   if (comment.shipmentId) {
     revalidatePath(`/embarques/${comment.shipmentId}`);
   }

@@ -17,7 +17,7 @@ import { getReporteDiario, getReporteRango } from "@/lib/queries";
 import { formatFecha, formatMXN, coincideBusqueda } from "@/lib/constants";
 import { calcularTimelineEstatus } from "@/lib/ciclo";
 import { analisisMovimientoHoy } from "@/lib/analisis";
-import { createComment, updateComment, deleteComment } from "@/lib/actions";
+import { createComment, updateComment, deleteComment, setComentarioVisibleCliente } from "@/lib/actions";
 import { esSoloLectura } from "@/lib/auth-server";
 import { getTiemposCotizacion, formatoDuracion, type TiemposCotizacion } from "@/lib/tiempos-cotizacion";
 
@@ -682,6 +682,7 @@ export default async function ReportesPage({
                               soloLectura ? (
                                 <li key={c.id} className="text-xs text-ink-secondary bg-surface-muted rounded-lg px-2.5 py-1.5">
                                   {c.texto}
+                                  {c.visibleCliente && <span className="ml-1.5 text-[11px] font-medium text-green-700">· Cliente la ve</span>}
                                 </li>
                               ) : (
                                 <li key={c.id} className="flex items-center gap-1.5">
@@ -694,6 +695,18 @@ export default async function ReportesPage({
                                     />
                                     <SubmitButton className="no-print text-xs text-brand-blue-700 font-medium shrink-0 hover:underline">
                                       Guardar
+                                    </SubmitButton>
+                                  </form>
+                                  <form action={setComentarioVisibleCliente.bind(null, c.id, !c.visibleCliente)} className="no-print shrink-0">
+                                    <SubmitButton
+                                      className={
+                                        c.visibleCliente
+                                          ? "text-[11px] font-medium rounded-full bg-green-100 text-green-800 px-2 py-0.5 hover:bg-green-200"
+                                          : "text-[11px] font-medium rounded-full bg-gray-100 text-ink-muted px-2 py-0.5 hover:bg-gray-200"
+                                      }
+                                      title={c.visibleCliente ? "El cliente ve esta nota en su link. Clic para ocultarla." : "Solo interna. Clic para que el cliente la vea en su link."}
+                                    >
+                                      {c.visibleCliente ? "✓ Cliente la ve" : "Interna"}
                                     </SubmitButton>
                                   </form>
                                   <form action={deleteComment.bind(null, c.id)} className="no-print shrink-0">
@@ -722,6 +735,10 @@ export default async function ReportesPage({
                                 placeholder="Comentario de hoy sobre esta unidad..."
                                 className="flex-1 rounded-lg border border-border px-2.5 py-1.5 text-xs"
                               />
+                              <label className="flex items-center gap-1 text-xs text-ink-secondary shrink-0" title="Si la marcas, el cliente ve esta nota en su link de seguimiento">
+                                <input type="checkbox" name="visibleCliente" className="h-3.5 w-3.5 rounded border-border" />
+                                Visible para el cliente
+                              </label>
                               <SubmitButton className="text-xs text-brand-blue-700 font-medium shrink-0 hover:underline">
                                 Agregar
                               </SubmitButton>
