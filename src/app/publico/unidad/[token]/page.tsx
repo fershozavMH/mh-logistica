@@ -1,5 +1,5 @@
 import FotoMini from "@/components/FotoMini";
-import { fotoPublicaSrc, tokenPublicoValido } from "@/lib/foto-url";
+import { fotoPublicaSrc, tokenPublicoValido, linkPublicoVencido } from "@/lib/foto-url";
 import { Card, CardHeader, EmptyState, StatusBadge, SerieTag, ClockBadge } from "@/components/ui";
 import EstatusTimeline from "@/components/EstatusTimeline";
 import { getShipmentPublicoByToken } from "@/lib/queries";
@@ -16,6 +16,8 @@ export const dynamic = "force-dynamic";
 // El link lleva un token aleatorio por unidad (no el folio consecutivo), así
 // que no se puede adivinar el de otra unidad. Los links viejos con folio ya
 // no abren nada.
+// Cuando la unidad se entrega, el link solo muestra un aviso de entrega (sin
+// foto ni avance): el seguimiento terminó.
 export default async function UnidadPublicaPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const shipment = tokenPublicoValido(token) ? await getShipmentPublicoByToken(token) : null;
@@ -38,6 +40,20 @@ export default async function UnidadPublicaPage({ params }: { params: Promise<{ 
             <Card>
               <div className="p-5">
                 <EmptyState text="Este link no es válido. Pide a Machinery Hunters el link actualizado de tu unidad." />
+              </div>
+            </Card>
+          ) : linkPublicoVencido(shipment) ? (
+            <Card>
+              <div className="p-5 space-y-2">
+                <div className="flex items-start justify-between gap-3 flex-wrap">
+                  <h2 className="text-lg font-semibold text-ink-primary">{shipment.equipoDescripcion}</h2>
+                  <StatusBadge estatus={shipment.estatus} />
+                </div>
+                <p className="text-sm text-ink-secondary">
+                  Su unidad fue entregada{shipment.fechaEntrega ? ` el ${formatFecha(shipment.fechaEntrega)}` : ""}. Este link de
+                  seguimiento ya terminó. Gracias por su confianza.
+                </p>
+                <p className="text-xs text-ink-muted">Si necesita algo más, comuníquese con su vendedor de Machinery Hunters.</p>
               </div>
             </Card>
           ) : (
