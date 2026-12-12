@@ -1,0 +1,18 @@
+{
+  "erpEquipoId": "(EQUI-002710) - 2017 JLG 450AJ",
+  "erpFilaId": "a1b2c3d4e5",
+  "equipo": {
+    "nombre": "2017 JLG 450AJ",
+    "categoria": "Elevador",
+    "fotoUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    "ciudad": "Fullerton, CA",
+    "territorio": "Estados Unidos",
+    "ciudadImportacion": "Mexicali"
+  },
+  "cliente": {
+    "customer": "CUST-00123",
+    "nombre": "Constructora del Norte SA de CV",
+    "direccionPostal": "Blvd. Kino 123, Col. Centro",
+    "ciudadDestino": "Hermosillo"
+  }
+}

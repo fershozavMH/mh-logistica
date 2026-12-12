@@ -27,7 +27,14 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   const soloLectura = sesion?.authRole === "view";
   const admin = sesion?.rol === "total";
   // Alerta de solicitudes de estimación pendientes (solo con sesión); si la base falla, no tumba la página.
-  const porCotizar = sesion ? await prisma.solicitudEstimacion.count({ where: { estatus: "Pendiente" } }).catch(() => 0) : 0;
+  const porCotizar = sesion
+    ? await Promise.all([
+        prisma.solicitudEstimacion.count({ where: { estatus: "Pendiente" } }),
+        prisma.solicitudEstimacionVenta.count({ where: { estatus: "Pendiente" } }),
+      ])
+        .then(([compra, venta]) => compra + venta)
+        .catch(() => 0)
+    : 0;
   return (
     <html
       lang="es"

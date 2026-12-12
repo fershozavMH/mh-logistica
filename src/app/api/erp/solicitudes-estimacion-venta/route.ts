@@ -1,0 +1,139 @@
+import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
+import { prisma } from "@/lib/prisma";
+import { verificarPeticionERP, leerJSON, respuestaError, mensajeValidacion, ipDe } from "@/lib/erp-auth";
+import { solicitudVentaSchema } from "@/lib/solicitud-estimacion-venta";
+import { normalizarFoto } from "@/lib/imagenes";
+import { registrarAuditoria } from "@/lib/audit";
+import { codigoEquipo } from "@/lib/erp-equipo";
+
+// POST /api/erp/solicitudes-estimacion-venta
+// El ERP lo llama cuando Ventas pide a Logística cuánto cuesta llevar un
+// equipo a un cliente. Jaime y Raúl la ven en "Por cotizar" → Ventas, y
+// capturan costo y precio sugerido de flete USA, importación y flete MX.
+// Requiere: Authorization: Bearer <MH_LOGISTICA_TOKEN>
+//
+// {
+//   "erpEquipoId": "<name del equipo>",            // obligatorio
+//   "erpFilaId": "<name del row>",                  // obligatorio — llave de la solicitud
+//   "equipo": {
+//     "nombre": "...",                               // obligatorio
+//     "categoria": "<custom_categoria_equipo>",
+//     "fotoUrl": "data:image/jpeg;base64,...",      // o link http(s)
+//     "ciudad": "...", "territorio": "...", "ciudadImportacion": "..."
+//   },
+//   "cliente": { "customer": "...", "nombre": "...", "direccionPostal": "...", "ciudadDestino": "..." },
+//   "cancelar": false                                // true = Ventas canceló la solicitud
+// }
+//
+// Upsert por erpFilaId: un reenvío no duplica. Si ya estaba estimada y Ventas
+// vuelve a mandarla, se reabre (Pendiente, con el estimado anterior a la vista).
+// Respuesta: { "ok": true, "id": "<id interno>", "estatus": "Pendiente", "creada": true }
+
+export async function POST(req: NextRequest) {
+  const bloqueo = verificarPeticionERP(req);
+  if (bloqueo) return bloqueo;
+
+  const leido = await leerJSON(req);
+  if (!leido.ok) return leido.res;
+
+  const parsed = solicitudVentaSchema.safeParse(leido.body);
+  if (!parsed.success) {
+    return respuestaError(400, `Datos inválidos — ${mensajeValidacion(parsed.error.issues)}`);
+  }
+  const { cancelar, erpFilaId, erpEquipoId, equipo, cliente } = parsed.data;
+
+  try {
+    const existente = await prisma.solicitudEstimacionVenta.findUnique({ where: { erpFilaId } });
+
+    if (cancelar) {
+      if (!existente) return respuestaError(404, `No hay solicitud de venta para la fila ${erpFilaId}.`);
+      const s = await prisma.solicitudEstimacionVenta.update({ where: { erpFilaId }, data: { estatus: "Cancelada" } });
+      await registrarAuditoria({
+        accion: "erp.entrante.estimacion_venta.cancelar",
+        entidad: "SolicitudEstimacionVenta",
+        entidadId: erpFilaId,
+        usuario: "ERP",
+        httpStatus: 200,
+        detalle: `desde ${ipDe(req)}`,
+      });
+      revalidatePath("/por-cotizar");
+      return NextResponse.json(
+        { ok: true, id: s.id, estatus: s.estatus, creada: false },
+        { headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
+    const campos = {
+      erpEquipoId,
+      equipoCodigo: /EQUI-\d+/i.test(erpEquipoId) ? codigoEquipo(erpEquipoId) : null,
+      equipoNombre: equipo!.nombre!,
+      categoria: equipo?.categoria,
+      ciudad: equipo?.ciudad,
+      territorio: equipo?.territorio,
+      ciudadImportacion: equipo?.ciudadImportacion,
+      fotoUrl: await fotoParaGuardar(equipo?.fotoUrl, erpFilaId),
+      clienteCustomer: cliente?.customer,
+      clienteNombre: cliente?.nombre,
+      direccionPostal: cliente?.direccionPostal,
+      ciudadDestino: cliente?.ciudadDestino,
+    };
+
+    const solicitud = existente
+      ? await prisma.solicitudEstimacionVenta.update({
+          where: { erpFilaId },
+          data: {
+            ...campos,
+            estatus: "Pendiente",
+            ...(existente.estatus !== "Pendiente" ? { solicitadaAt: new Date() } : {}),
+          },
+        })
+      : await prisma.solicitudEstimacionVenta.create({ data: { ...campos, erpFilaId } });
+
+    await registrarAuditoria({
+      accion: existente ? "erp.entrante.estimacion_venta.reabrir" : "erp.entrante.estimacion_venta.crear",
+      entidad: "SolicitudEstimacionVenta",
+      entidadId: erpFilaId,
+      usuario: "ERP",
+      httpStatus: existente ? 200 : 201,
+      detalle: `${erpEquipoId} · desde ${ipDe(req)}`,
+    });
+
+    revalidatePath("/por-cotizar");
+
+    return NextResponse.json(
+      { ok: true, id: solicitud.id, estatus: solicitud.estatus, creada: !existente },
+      { status: existente ? 200 : 201, headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (err) {
+    console.error("[api/erp/solicitudes-estimacion-venta]", err);
+    await registrarAuditoria({
+      accion: "erp.entrante.estimacion_venta.error",
+      entidad: "SolicitudEstimacionVenta",
+      entidadId: erpFilaId,
+      usuario: "ERP",
+      httpStatus: 500,
+      detalle: err instanceof Error ? err.message : "Error desconocido",
+    });
+    return respuestaError(500, "Error interno al guardar la solicitud de venta en MH Logística.");
+  }
+}
+
+// Data URL → WebP normalizado; link http(s) tal cual. Una foto inválida no
+// rechaza la solicitud: se guarda sin foto y queda en la bitácora.
+async function fotoParaGuardar(foto: string | undefined, fila: string): Promise<string | undefined> {
+  if (!foto) return undefined;
+  if (/^https?:\/\//i.test(foto)) return foto;
+  try {
+    return (await normalizarFoto(foto)) ?? undefined;
+  } catch (err) {
+    await registrarAuditoria({
+      accion: "erp.entrante.estimacion_venta.foto_invalida",
+      entidad: "SolicitudEstimacionVenta",
+      entidadId: fila,
+      usuario: "ERP",
+      detalle: err instanceof Error ? err.message : "Foto inválida",
+    });
+    return undefined;
+  }
+}

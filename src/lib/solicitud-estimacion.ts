@@ -37,7 +37,7 @@ const fechaDia = z
 
 // La foto puede venir como data URL (base64) o como link http(s). Hasta ~4 MB
 // (el límite del body). Que sea imagen válida se revisa después, al guardarla.
-const foto = z
+export const foto = z
   .string()
   .trim()
   .max(4 * 1024 * 1024)
@@ -56,7 +56,7 @@ const montoFlexible = z.preprocess(
 );
 
 // Frappe manda null en campos vacíos: se tratan como "no vino".
-const sinNulos = (v: unknown) =>
+export const sinNulos = (v: unknown) =>
   v && typeof v === "object" && !Array.isArray(v)
     ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null))
     : v;

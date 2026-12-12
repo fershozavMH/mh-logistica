@@ -323,6 +323,58 @@ model SolicitudEstimacion {
 // correcciones posteriores no crean ciclo nuevo (no cuentan como tiempo de
 // respuesta); una reapertura de Compras sí. Base de los promedios de tiempo
 // para cotizar en Reportes.
+// Solicitud de estimación de VENTA: un vendedor pide en el ERP cuánto cuesta
+// llevar un equipo a la ciudad de un cliente. Es por fila (erpFilaId) porque
+// el mismo equipo puede cotizarse para varios clientes; no se mezcla con la
+// estimación de compra (SolicitudEstimacion, llave = código de equipo).
+model SolicitudEstimacionVenta {
+  id                String    @id @default(cuid())
+  erpFilaId         String    @unique  // name del row en el ERP (llave de idempotencia)
+  erpEquipoId       String             // name del equipo tal como lo manda el ERP
+  equipoCodigo      String?            // EQUI-###### extraído de erpEquipoId
+
+  equipoNombre      String
+  categoria         String?
+  // data URL WebP normalizado (se sirve por /api/foto/estimacion-venta/<id>) o link http(s)
+  fotoUrl           String?
+  ciudad            String?            // dónde está el equipo
+  territorio        String?
+  ciudadImportacion String?            // aduana / ciudad de importación
+
+  clienteCustomer   String?            // name del Customer en el ERP
+  clienteNombre     String?
+  direccionPostal   String?
+  ciudadDestino     String?
+
+  estatus           String    @default("Pendiente") // Pendiente | Estimada | Cancelada
+  solicitadaAt      DateTime  @default(now())
+
+  // Lo que captura Logística: costo real esperado y precio sugerido al
+  // cliente (para que el vendedor negocie). USA e importación en USD; el
+  // flete MX como se capturó (MXN o USD) con el tipo de cambio si es en pesos.
+  costoFleteUSA     Float?
+  costoImportacion  Float?
+  costoFleteMX      Float?
+  precioFleteUSA    Float?
+  precioImportacion Float?
+  precioFleteMX     Float?
+  fleteMXMoneda     String?   // MXN | USD
+  tipoCambio        Float?
+  estimadoPor       String?
+  estimadoAt        DateTime?
+
+  // Envío al ERP; si falla queda guardado y se puede reenviar.
+  erpEnviado        Boolean   @default(false)
+  erpError          String?
+  erpEnviadoAt      DateTime?
+
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([estatus])
+  @@index([equipoCodigo])
+}
+
 model EstimacionCiclo {
   id            String              @id @default(cuid())
   solicitudId   String
