@@ -1,0 +1,38 @@
+import { z } from "zod";
+import { textoCorto } from "@/lib/validacion";
+import { foto, sinNulos } from "@/lib/solicitud-estimacion";
+
+// Contrato de POST /api/erp/solicitudes-estimacion-venta: lo que manda el ERP
+// cuando Ventas pide a Logística cuánto cuesta llevar un equipo a un cliente.
+// Obligatorios: erpEquipoId, erpFilaId y equipo.nombre (salvo al cancelar).
+// Lo demás es opcional; null o "" cuentan como "no vino" (Frappe manda null).
+
+const objeto = <T extends z.ZodRawShape>(shape: T) => z.preprocess(sinNulos, z.object(shape));
+
+const id = (max = 140) => z.string({ message: "es obligatorio" }).trim().min(1, "es obligatorio").max(max);
+
+export const solicitudVentaSchema = objeto({
+  erpEquipoId: id(),
+  erpFilaId: id(),
+  equipo: objeto({
+    nombre: textoCorto(300),
+    categoria: textoCorto(100),
+    fotoUrl: foto,
+    ciudad: textoCorto(150),
+    territorio: textoCorto(150),
+    ciudadImportacion: textoCorto(150),
+  }).optional(),
+  cliente: objeto({
+    customer: textoCorto(140),
+    nombre: textoCorto(300),
+    direccionPostal: textoCorto(1000),
+    ciudadDestino: textoCorto(150),
+  }).optional(),
+  cancelar: z.boolean().optional(),
+}).superRefine((d, ctx) => {
+  if (!d.cancelar && !d.equipo?.nombre) {
+    ctx.addIssue({ code: "custom", path: ["equipo", "nombre"], message: "es obligatorio" });
+  }
+});
+
+export type SolicitudVentaEntrante = z.infer<typeof solicitudVentaSchema>;

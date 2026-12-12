@@ -7,6 +7,7 @@ import { capturarEstimacion, reenviarEstimacion } from "@/lib/actions";
 import { prisma } from "@/lib/prisma";
 import { esSoloLectura } from "@/lib/auth-server";
 import { formatMXN, formatFecha } from "@/lib/constants";
+import SeccionVentas, { getSolicitudesVenta } from "./SeccionVentas";
 
 const usd = (n: number | null | undefined) =>
   (n ?? 0).toLocaleString("es-MX", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
@@ -109,17 +110,23 @@ function FormularioEstimacion({ s, soloLectura }: { s: Solicitud; soloLectura: b
 }
 
 export default async function PorCotizarPage() {
-  const [solicitudes, soloLectura, idsConFoto] = await Promise.all([getSolicitudes(), esSoloLectura(), getIdsConFoto()]);
+  const [solicitudes, soloLectura, idsConFoto, solicitudesVenta] = await Promise.all([
+    getSolicitudes(),
+    esSoloLectura(),
+    getIdsConFoto(),
+    getSolicitudesVenta(),
+  ]);
   const pendientes = solicitudes.filter((s) => s.estatus === "Pendiente");
+  const pendientesVenta = solicitudesVenta.filter((s) => s.estatus === "Pendiente").length;
   const estimadas = solicitudes.filter((s) => s.estatus === "Estimada");
   const sinEnviar = estimadas.filter((s) => !s.erpEnviado).length;
 
   return (
     <>
-      <TopBar title="Por cotizar" subtitle="Equipos que Compras pidió estimar antes de comprarlos" />
+      <TopBar title="Por cotizar" subtitle="Equipos que Compras pidió estimar antes de comprarlos y fletes que pide Ventas" />
       <main className="flex-1 overflow-y-auto p-4 md:p-8 space-y-6">
         <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
-          <StatCard label="Por cotizar" value={pendientes.length} icon={Clock} tone="orange" />
+          <StatCard label="Por cotizar" value={pendientes.length + pendientesVenta} icon={Clock} tone="orange" hint={pendientesVenta ? `${pendientesVenta} de Ventas` : undefined} />
           <StatCard label="Estimadas" value={estimadas.length} icon={CheckCircle2} tone="blue" />
           <StatCard
             label="Sin confirmar en el ERP"
@@ -165,6 +172,8 @@ export default async function PorCotizarPage() {
             </div>
           )}
         </Card>
+
+        <SeccionVentas solicitudes={solicitudesVenta} soloLectura={soloLectura} />
 
         <Card>
           <CardHeader title="Cotizadas" subtitle="Ya enviadas al ERP. Si hubo un error, usa Corregir y vuelve a enviar" />

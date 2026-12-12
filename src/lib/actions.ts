@@ -7,7 +7,7 @@ import { after } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
 import { esSoloLectura, getSesion } from "@/lib/auth-server";
-import { enviarOrdenAlERP, cancelarOrdenEnERP, sincronizarUnidadERP, sincronizarProveedores, enviarEstimacionAlERP } from "@/lib/erp";
+import { enviarOrdenAlERP, cancelarOrdenEnERP, sincronizarUnidadERP, sincronizarProveedores, enviarEstimacionAlERP, enviarEstimacionVentaAlERP } from "@/lib/erp";
 import { registrarAuditoria } from "@/lib/audit";
 import { PREFIJO_PROVEEDOR_LOGISTICA } from "@/lib/proveedores";
 import { redondear2 } from "@/lib/validacion";
@@ -325,14 +325,14 @@ export async function crearVentaServicio(formData: FormData) {
       aduana: str(formData, "aduana"),
       destinoCiudad: str(formData, "destinoCiudad"),
       fechaInicio: dateOrNull(formData, "fechaInicio") ?? new Date(),
-      costoFleteUSA: num(formData, "costoFleteUSA"),
-      costoImportacion: num(formData, "costoImportacion"),
+      costoFleteUSA: redondear2(num(formData, "costoFleteUSA")),
+      costoImportacion: redondear2(num(formData, "costoImportacion")),
       costoFleteMx: num(formData, "costoFleteMx"),
       costoPermiso: num(formData, "costoPermiso"),
       costoSeguro: num(formData, "costoSeguro"),
       costoPlacas: num(formData, "costoPlacas"),
-      precioFleteUSA: num(formData, "precioFleteUSA"),
-      precioImportacion: num(formData, "precioImportacion"),
+      precioFleteUSA: redondear2(num(formData, "precioFleteUSA")),
+      precioImportacion: redondear2(num(formData, "precioImportacion")),
       precioFleteMx: num(formData, "precioFleteMx"),
       precioPermiso: num(formData, "precioPermiso"),
       precioSeguro: num(formData, "precioSeguro"),
@@ -1508,6 +1508,87 @@ export async function reenviarEstimacion(formData: FormData) {
   const id = str(formData, "id");
   if (!id) throw new Error("Falta la solicitud.");
   await enviarEstimacionAlERP(id);
+  revalidatePath("/por-cotizar");
+}
+
+// ---------------------------------------------------------------------------
+// Estimaciones de venta (Ventas pide flete al cliente; bandeja "Por cotizar")
+// ---------------------------------------------------------------------------
+
+export async function capturarEstimacionVenta(formData: FormData) {
+  await requireFullAccess();
+  const id = str(formData, "id");
+  if (!id) throw new Error("Falta la solicitud.");
+  const m = {
+    costoFleteUSA: num(formData, "costoFleteUSA"),
+    costoImportacion: num(formData, "costoImportacion"),
+    costoFleteMX: redondear2(num(formData, "costoFleteMX")),
+    precioFleteUSA: num(formData, "precioFleteUSA"),
+    precioImportacion: num(formData, "precioImportacion"),
+    precioFleteMX: redondear2(num(formData, "precioFleteMX")),
+  };
+  const moneda = str(formData, "fleteMXMoneda") === "USD" ? "USD" : "MXN";
+  const tipoCambio = num(formData, "tipoCambio");
+  validarMontos({
+    "Costo flete USA": m.costoFleteUSA,
+    "Costo importación": m.costoImportacion,
+    "Costo flete MX": m.costoFleteMX,
+    "Precio flete USA": m.precioFleteUSA,
+    "Precio importación": m.precioImportacion,
+    "Precio flete MX": m.precioFleteMX,
+  });
+  if (Object.values(m).every((v) => v === 0)) throw new Error("Captura al menos un monto.");
+  const hayMX = m.costoFleteMX > 0 || m.precioFleteMX > 0;
+  if (hayMX && moneda === "MXN" && !(tipoCambio >= 5 && tipoCambio <= 50)) {
+    throw new Error("Captura el tipo de cambio del día (pesos por dólar) para el flete MX en pesos.");
+  }
+  const enUSD = (n: number) => (moneda === "MXN" && n ? n / tipoCambio : n);
+  if (
+    [m.costoFleteUSA, m.costoImportacion, m.precioFleteUSA, m.precioImportacion, enUSD(m.costoFleteMX), enUSD(m.precioFleteMX)].some(
+      (v) => v > 1_000_000
+    )
+  ) {
+    throw new Error("Un monto pasa de 1,000,000 USD; revisa que no tenga dígitos de más.");
+  }
+
+  const actual = await prisma.solicitudEstimacionVenta.findUnique({ where: { id } });
+  if (!actual) throw new Error("Solicitud no encontrada.");
+  if (actual.estatus === "Cancelada") throw new Error("Ventas canceló esta solicitud.");
+
+  await prisma.solicitudEstimacionVenta.update({
+    where: { id },
+    data: {
+      ...m,
+      costoFleteMX: m.costoFleteMX || null,
+      precioFleteMX: m.precioFleteMX || null,
+      fleteMXMoneda: hayMX ? moneda : null,
+      tipoCambio: hayMX && moneda === "MXN" ? tipoCambio : null,
+      estimadoPor: await nombreSesion(),
+      estimadoAt: new Date(),
+      estatus: "Estimada",
+      erpEnviado: false,
+      erpError: null,
+    },
+  });
+  await registrarAuditoria({
+    accion: actual.estatus === "Pendiente" ? "estimacion_venta.capturar" : "estimacion_venta.corregir",
+    entidad: "SolicitudEstimacionVenta",
+    entidadId: actual.erpFilaId,
+    usuario: await usuarioBitacora(),
+    detalle: Object.entries(m)
+      .map(([k, v]) => `${k} ${v}`)
+      .concat(hayMX ? [`flete MX en ${moneda}${moneda === "MXN" ? ` (TC ${tipoCambio})` : ""}`] : [])
+      .join(" · "),
+  });
+  await enviarEstimacionVentaAlERP(id);
+  revalidatePath("/por-cotizar");
+}
+
+export async function reenviarEstimacionVenta(formData: FormData) {
+  await requireFullAccess();
+  const id = str(formData, "id");
+  if (!id) throw new Error("Falta la solicitud.");
+  await enviarEstimacionVentaAlERP(id);
   revalidatePath("/por-cotizar");
 }
 
