@@ -343,8 +343,12 @@ model SolicitudEstimacionVenta {
 
   clienteCustomer   String?            // name del Customer en el ERP
   clienteNombre     String?
+  nombreContacto    String?
   direccionPostal   String?
   ciudadDestino     String?
+  codigoPostal      String?
+  notas             String?            // "Notas de la Cotización" del vendedor
+  solicitadoPor     String?            // vendedor que la pidió
 
   estatus           String    @default("Pendiente") // Pendiente | Estimada | Cancelada
   solicitadaAt      DateTime  @default(now())

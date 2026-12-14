@@ -12,7 +12,11 @@
   "cliente": {
     "customer": "CUST-00123",
     "nombre": "Constructora del Norte SA de CV",
+    "nombreContacto": "Juan Pérez",
     "direccionPostal": "Blvd. Kino 123, Col. Centro",
-    "ciudadDestino": "Hermosillo"
-  }
+    "ciudadDestino": "Hermosillo",
+    "codigoPostal": "83000"
+  },
+  "notas": "El cliente lo necesita en obra antes de fin de mes",
+  "solicitadoPor": "Vendedor de prueba"
 }

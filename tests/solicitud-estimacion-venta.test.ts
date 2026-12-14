@@ -14,6 +14,10 @@ test("acepta el objeto que propuso el ERP", () => {
   assert.equal(r.data.equipo?.nombre, "2017 JLG 450AJ");
   assert.equal(r.data.equipo?.territorio, "Estados Unidos");
   assert.equal(r.data.cliente?.ciudadDestino, "Hermosillo");
+  assert.equal(r.data.cliente?.codigoPostal, "83000");
+  assert.equal(r.data.cliente?.nombreContacto, "Juan Pérez");
+  assert.equal(r.data.solicitadoPor, "Vendedor de prueba");
+  assert.match(r.data.notas ?? "", /obra/);
   assert.match(r.data.equipo?.fotoUrl ?? "", /^data:image\/png;base64,/);
 });
 
