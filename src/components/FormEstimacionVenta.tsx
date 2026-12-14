@@ -97,8 +97,8 @@ export default function FormEstimacionVenta({
           <thead>
             <tr className="text-left text-ink-secondary">
               <th className="pr-3 pb-1 font-normal">Concepto</th>
-              <th className="pr-3 pb-1 font-normal">Costo real</th>
-              <th className="pb-1 font-normal">Precio sugerido al cliente</th>
+              <th className="pr-3 pb-1 font-normal">Costo real <span className="text-ink-muted">(al equipo / Trato)</span></th>
+              <th className="pb-1 font-normal">Precio sugerido <span className="text-ink-muted">(al vendedor)</span></th>
             </tr>
           </thead>
           <tbody>
