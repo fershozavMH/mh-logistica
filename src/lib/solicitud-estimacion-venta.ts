@@ -25,9 +25,14 @@ export const solicitudVentaSchema = objeto({
   cliente: objeto({
     customer: textoCorto(140),
     nombre: textoCorto(300),
+    nombreContacto: textoCorto(300),
     direccionPostal: textoCorto(1000),
     ciudadDestino: textoCorto(150),
+    codigoPostal: textoCorto(20),
   }).optional(),
+  // "Notas de la Cotización" de la fila y el vendedor que la pide
+  notas: textoCorto(2000),
+  solicitadoPor: textoCorto(150),
   cancelar: z.boolean().optional(),
 }).superRefine((d, ctx) => {
   if (!d.cancelar && !d.equipo?.nombre) {

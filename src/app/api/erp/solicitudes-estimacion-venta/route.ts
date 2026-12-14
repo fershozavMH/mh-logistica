@@ -22,7 +22,12 @@ import { codigoEquipo } from "@/lib/erp-equipo";
 //     "fotoUrl": "data:image/jpeg;base64,...",      // o link http(s)
 //     "ciudad": "...", "territorio": "...", "ciudadImportacion": "..."
 //   },
-//   "cliente": { "customer": "...", "nombre": "...", "direccionPostal": "...", "ciudadDestino": "..." },
+//   "cliente": {
+//     "customer": "...", "nombre": "...", "nombreContacto": "...",
+//     "direccionPostal": "...", "ciudadDestino": "...", "codigoPostal": "..."
+//   },
+//   "notas": "<Notas de la Cotización>",
+//   "solicitadoPor": "<vendedor>",
 //   "cancelar": false                                // true = Ventas canceló la solicitud
 // }
 //
@@ -41,7 +46,7 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) {
     return respuestaError(400, `Datos inválidos — ${mensajeValidacion(parsed.error.issues)}`);
   }
-  const { cancelar, erpFilaId, erpEquipoId, equipo, cliente } = parsed.data;
+  const { cancelar, erpFilaId, erpEquipoId, equipo, cliente, notas, solicitadoPor } = parsed.data;
 
   try {
     const existente = await prisma.solicitudEstimacionVenta.findUnique({ where: { erpFilaId } });
@@ -75,8 +80,12 @@ export async function POST(req: NextRequest) {
       fotoUrl: await fotoParaGuardar(equipo?.fotoUrl, erpFilaId),
       clienteCustomer: cliente?.customer,
       clienteNombre: cliente?.nombre,
+      nombreContacto: cliente?.nombreContacto,
       direccionPostal: cliente?.direccionPostal,
       ciudadDestino: cliente?.ciudadDestino,
+      codigoPostal: cliente?.codigoPostal,
+      notas,
+      solicitadoPor,
     };
 
     const solicitud = existente

@@ -58,17 +58,20 @@ function Datos({ s, conFoto }: { s: SolicitudVenta; conFoto: boolean }) {
           </span>
           <span className="text-ink-muted">→</span>
           <span>
-            <span className="text-ink-muted">Destino:</span> {s.ciudadDestino ?? "—"}
+            <span className="text-ink-muted">Destino:</span>{" "}
+            {[s.ciudadDestino, s.codigoPostal && `CP ${s.codigoPostal}`].filter(Boolean).join(", ") || "—"}
           </span>
         </p>
         <p className="flex flex-wrap items-center gap-2 text-ink-secondary">
           <User size={14} className="text-ink-muted" />
           <span className="text-ink-muted">Cliente:</span> {cliente || "—"}
+          {s.nombreContacto && <span className="text-xs text-ink-muted">· Contacto: {s.nombreContacto}</span>}
           {s.direccionPostal && <span className="text-xs text-ink-muted">· {s.direccionPostal}</span>}
         </p>
         <p className="text-xs text-ink-muted">
-          {[s.categoria, `Pedida ${formatFecha(s.createdAt)}`].filter(Boolean).join(" · ")}
+          {[s.categoria, s.solicitadoPor && `Pidió: ${s.solicitadoPor}`, `Pedida ${formatFecha(s.createdAt)}`].filter(Boolean).join(" · ")}
         </p>
+        {s.notas && <p className="text-sm text-ink-secondary">“{s.notas}”</p>}
       </div>
     </div>
   );
