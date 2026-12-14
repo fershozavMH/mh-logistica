@@ -124,7 +124,7 @@ export default async function SeccionVentas({
       <Card>
         <CardHeader
           title="Solicitudes de Ventas"
-          subtitle="Flete a la ciudad del cliente: captura el costo real y un precio sugerido por concepto para que el vendedor negocie"
+          subtitle="Flete a la ciudad del cliente: el costo real va al estimado del equipo (Compras, pasa al Trato) y el precio sugerido a la cotización del vendedor"
         />
         {pendientes.length === 0 ? (
           <EmptyState text="No hay solicitudes de Ventas por cotizar." />

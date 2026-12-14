@@ -526,10 +526,15 @@ export async function enviarEstimacionAlERP(solicitudId: string): Promise<{ ok: 
 // Estimaciones de venta (log_estimacion_venta)
 // ---------------------------------------------------------------------------
 
-// Manda al ERP lo que capturó Logística para una solicitud de venta: costo y
-// precio sugerido por concepto, en USD (el flete MX en pesos se convierte con
-// el tipo de cambio capturado; también va el monto original). El ERP ubica la
-// fila por erpFilaId. Nunca truena: el resultado queda en erpEnviado/erpError.
+// Manda al ERP lo que capturó Logística para una solicitud de venta. Son dos
+// destinos distintos:
+//   1. Los COSTOS reales van al estimado de Logística del equipo, con el mismo
+//      log_estimacion de Compras: es la cotización real que pasa al Trato y se
+//      compara contra los costos reales.
+//   2. Los PRECIOS sugeridos van a la fila de cotización del vendedor
+//      (log_estimacion_venta, por erpFilaId) para que negocie con el cliente.
+// Todo en USD; el flete MX en pesos se convierte con el tipo de cambio
+// capturado. Nunca truena: el resultado queda en erpEnviado/erpError.
 export async function enviarEstimacionVentaAlERP(solicitudId: string): Promise<{ ok: boolean; error?: string }> {
   const s = await prisma.solicitudEstimacionVenta.findUnique({ where: { id: solicitudId } });
   if (!s) return { ok: false, error: "Solicitud no encontrada" };
@@ -539,34 +544,43 @@ export async function enviarEstimacionVentaAlERP(solicitudId: string): Promise<{
     n == null ? 0 : s.fleteMXMoneda === "MXN" && s.tipoCambio ? Math.round((n / s.tipoCambio) * 100) / 100 : n;
 
   try {
-    const r = await llamarERP<RespuestaLogEstimacion>({
+    const costos = await llamarERP<RespuestaLogEstimacion>({
+      metodo: "POST",
+      endpoint: "mh.api.log_estimacion",
+      body: {
+        equipoId: s.erpEquipoId,
+        moneda: "USD",
+        estimados: { fleteUSA: s.costoFleteUSA ?? 0, importacion: s.costoImportacion ?? 0 },
+        fleteMX:
+          s.costoFleteMX != null
+            ? { montoUSD: aUSD(s.costoFleteMX), monto: s.costoFleteMX, moneda: s.fleteMXMoneda, tipoCambio: s.tipoCambio }
+            : null,
+        estimadoPor: s.estimadoPor,
+        fecha: s.estimadoAt,
+      },
+      referencia: s.equipoCodigo ?? s.erpEquipoId,
+    });
+    if (!costos || costos.ok === false) throw new ErpError("El ERP no confirmó el costo en el equipo", null, false);
+
+    const precios = await llamarERP<RespuestaLogEstimacion>({
       metodo: "POST",
       endpoint: "mh.api.log_estimacion_venta",
       body: {
         erpFilaId: s.erpFilaId,
         erpEquipoId: s.erpEquipoId,
         moneda: "USD",
-        costos: {
-          fleteUSA: s.costoFleteUSA ?? 0,
-          importacion: s.costoImportacion ?? 0,
-          fleteMX: aUSD(s.costoFleteMX),
-        },
         preciosSugeridos: {
           fleteUSA: s.precioFleteUSA ?? 0,
           importacion: s.precioImportacion ?? 0,
           fleteMX: aUSD(s.precioFleteMX),
         },
-        // flete MX tal como lo capturó Logística (null si no se cotizó)
-        fleteMXOriginal:
-          s.costoFleteMX != null || s.precioFleteMX != null
-            ? { costo: s.costoFleteMX, precio: s.precioFleteMX, moneda: s.fleteMXMoneda, tipoCambio: s.tipoCambio }
-            : null,
         estimadoPor: s.estimadoPor,
         fecha: s.estimadoAt,
       },
       referencia: s.erpFilaId,
     });
-    if (!r || r.ok === false) throw new ErpError("El ERP no confirmó el estimado de venta", null, false);
+    if (!precios || precios.ok === false) throw new ErpError("El ERP no confirmó los precios sugeridos de la fila", null, false);
+
     await prisma.solicitudEstimacionVenta.update({
       where: { id: solicitudId },
       data: { erpEnviado: true, erpError: null, erpEnviadoAt: new Date() },
