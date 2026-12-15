@@ -57,3 +57,19 @@ test("rechaza una foto que no es data URL de imagen ni link", () => {
   const r = solicitudVentaSchema.safeParse({ ...ejemplo, equipo: { ...ejemplo.equipo, fotoUrl: "/files/foto.jpg" } });
   assert.ok(!r.success);
 });
+
+test("estimarFleteMx: 1/0, \"1\"/\"0\" o true/false; si no viene queda sin definir", () => {
+  const base = { erpEquipoId: "EQUI-1", erpFilaId: "fila-1", equipo: { nombre: "Retro" } };
+  for (const [v, esperado] of [[1, true], [0, false], ["1", true], ["0", false], [true, true], [false, false]] as const) {
+    const r = solicitudVentaSchema.safeParse({ ...base, estimarFleteMx: v });
+    assert.ok(r.success, `valor ${JSON.stringify(v)}`);
+    assert.equal(r.data.estimarFleteMx, esperado);
+  }
+  const sin = solicitudVentaSchema.safeParse(base);
+  assert.ok(sin.success);
+  assert.equal(sin.data.estimarFleteMx, undefined);
+  const nulo = solicitudVentaSchema.safeParse({ ...base, estimarFleteMx: null });
+  assert.ok(nulo.success);
+  assert.equal(nulo.data.estimarFleteMx, undefined);
+  assert.ok(!solicitudVentaSchema.safeParse({ ...base, estimarFleteMx: 2 }).success);
+});

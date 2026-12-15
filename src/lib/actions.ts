@@ -1519,13 +1519,18 @@ export async function capturarEstimacionVenta(formData: FormData) {
   await requireFullAccess();
   const id = str(formData, "id");
   if (!id) throw new Error("Falta la solicitud.");
+  const actual = await prisma.solicitudEstimacionVenta.findUnique({ where: { id } });
+  if (!actual) throw new Error("Solicitud no encontrada.");
+  if (actual.estatus === "Cancelada") throw new Error("Ventas canceló esta solicitud.");
+  // Si Ventas no pidió flete MX, se ignora aunque llegue algo en el formulario.
+  const conMX = actual.estimarFleteMX;
   const m = {
     costoFleteUSA: num(formData, "costoFleteUSA"),
     costoImportacion: num(formData, "costoImportacion"),
-    costoFleteMX: redondear2(num(formData, "costoFleteMX")),
+    costoFleteMX: conMX ? redondear2(num(formData, "costoFleteMX")) : 0,
     precioFleteUSA: num(formData, "precioFleteUSA"),
     precioImportacion: num(formData, "precioImportacion"),
-    precioFleteMX: redondear2(num(formData, "precioFleteMX")),
+    precioFleteMX: conMX ? redondear2(num(formData, "precioFleteMX")) : 0,
   };
   const moneda = str(formData, "fleteMXMoneda") === "USD" ? "USD" : "MXN";
   const tipoCambio = num(formData, "tipoCambio");
@@ -1550,10 +1555,6 @@ export async function capturarEstimacionVenta(formData: FormData) {
   ) {
     throw new Error("Un monto pasa de 1,000,000 USD; revisa que no tenga dígitos de más.");
   }
-
-  const actual = await prisma.solicitudEstimacionVenta.findUnique({ where: { id } });
-  if (!actual) throw new Error("Solicitud no encontrada.");
-  if (actual.estatus === "Cancelada") throw new Error("Ventas canceló esta solicitud.");
 
   await prisma.solicitudEstimacionVenta.update({
     where: { id },

@@ -93,6 +93,7 @@ function Formulario({ s }: { s: SolicitudVenta }) {
       monedaMX={s.fleteMXMoneda}
       tipoCambio={s.tipoCambio}
       estimada={s.estatus === "Estimada"}
+      estimarFleteMX={s.estimarFleteMX}
       accion={capturarEstimacionVenta}
     />
   );
@@ -104,6 +105,7 @@ function Encabezado({ s }: { s: SolicitudVenta }) {
       <p className="font-semibold text-sm">{s.equipoNombre}</p>
       <Pill tone="blue">{s.equipoCodigo ?? s.erpEquipoId}</Pill>
       <Pill tone="gray">Ventas</Pill>
+      {!s.estimarFleteMX && <Pill tone="gray">Sin flete MX</Pill>}
     </div>
   );
 }
@@ -158,8 +160,14 @@ export default async function SeccionVentas({
                   <p className="text-xs text-ink-muted">
                     Estimó {s.estimadoPor} el {formatFecha(s.estimadoAt)} · Flete USA {dinero(s.costoFleteUSA, "USD")} /{" "}
                     {dinero(s.precioFleteUSA, "USD")} · Importación {dinero(s.costoImportacion, "USD")} /{" "}
-                    {dinero(s.precioImportacion, "USD")} · Flete MX {dinero(s.costoFleteMX, mx)} / {dinero(s.precioFleteMX, mx)}
-                    {mx === "MXN" && s.tipoCambio ? ` (TC ${s.tipoCambio})` : ""} <span>(costo / precio sugerido)</span>
+                    {dinero(s.precioImportacion, "USD")}
+                    {s.estimarFleteMX && (
+                      <>
+                        {" "}· Flete MX {dinero(s.costoFleteMX, mx)} / {dinero(s.precioFleteMX, mx)}
+                        {mx === "MXN" && s.tipoCambio ? ` (TC ${s.tipoCambio})` : ""}
+                      </>
+                    )}{" "}
+                    <span>(costo / precio sugerido)</span>
                   </p>
                   {!s.erpEnviado && s.erpError && <p className="text-xs text-red-600">{s.erpError}</p>}
                   {!soloLectura && !s.erpEnviado && (
