@@ -562,6 +562,9 @@ export async function enviarEstimacionVentaAlERP(solicitudId: string): Promise<{
     });
     if (!costos || costos.ok === false) throw new ErpError("El ERP no confirmó el costo en el equipo", null, false);
 
+    const precioFleteUSA = s.precioFleteUSA ?? 0;
+    const precioImportacion = s.precioImportacion ?? 0;
+    const precioFleteMX = aUSD(s.precioFleteMX);
     const precios = await llamarERP<RespuestaLogEstimacion>({
       metodo: "POST",
       endpoint: "mh.api.log_estimacion_venta",
@@ -569,10 +572,17 @@ export async function enviarEstimacionVentaAlERP(solicitudId: string): Promise<{
         erpFilaId: s.erpFilaId,
         erpEquipoId: s.erpEquipoId,
         moneda: "USD",
+        // El ERP lee los precios con los nombres de los campos de la fila
+        // (flete_usa, importacion, flete_mx); si faltan responde
+        // "Faltan flete_usa, importacion o flete_mx." Se dejan también en
+        // preciosSugeridos por compatibilidad.
+        flete_usa: precioFleteUSA,
+        importacion: precioImportacion,
+        flete_mx: precioFleteMX,
         preciosSugeridos: {
-          fleteUSA: s.precioFleteUSA ?? 0,
-          importacion: s.precioImportacion ?? 0,
-          fleteMX: aUSD(s.precioFleteMX),
+          fleteUSA: precioFleteUSA,
+          importacion: precioImportacion,
+          fleteMX: precioFleteMX,
         },
         estimadoPor: s.estimadoPor,
         fecha: s.estimadoAt,
