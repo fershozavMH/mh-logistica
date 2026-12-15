@@ -33,6 +33,14 @@ export const solicitudVentaSchema = objeto({
   // "Notas de la Cotización" de la fila y el vendedor que la pide
   notas: textoCorto(2000),
   solicitadoPor: textoCorto(150),
+  // Casilla del ERP: 1 = Logística también estima el flete MX, 0 = no.
+  // Acepta 1/0, "1"/"0" o true/false; si no viene, se estima (como antes).
+  estimarFleteMx: z
+    .union([z.literal(0), z.literal(1), z.literal("0"), z.literal("1"), z.boolean()], {
+      message: "debe ser 1 o 0",
+    })
+    .transform((v) => v === true || v === 1 || v === "1")
+    .optional(),
   cancelar: z.boolean().optional(),
 }).superRefine((d, ctx) => {
   if (!d.cancelar && !d.equipo?.nombre) {

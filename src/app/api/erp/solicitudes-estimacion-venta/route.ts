@@ -28,6 +28,7 @@ import { codigoEquipo } from "@/lib/erp-equipo";
 //   },
 //   "notas": "<Notas de la Cotización>",
 //   "solicitadoPor": "<vendedor>",
+//   "estimarFleteMx": 1,                             // 1 = también flete MX, 0 = no (si no viene: 1)
 //   "cancelar": false                                // true = Ventas canceló la solicitud
 // }
 //
@@ -46,7 +47,7 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) {
     return respuestaError(400, `Datos inválidos — ${mensajeValidacion(parsed.error.issues)}`);
   }
-  const { cancelar, erpFilaId, erpEquipoId, equipo, cliente, notas, solicitadoPor } = parsed.data;
+  const { cancelar, erpFilaId, erpEquipoId, equipo, cliente, notas, solicitadoPor, estimarFleteMx } = parsed.data;
 
   try {
     const existente = await prisma.solicitudEstimacionVenta.findUnique({ where: { erpFilaId } });
@@ -86,6 +87,7 @@ export async function POST(req: NextRequest) {
       codigoPostal: cliente?.codigoPostal,
       notas,
       solicitadoPor,
+      estimarFleteMX: estimarFleteMx ?? true,
     };
 
     const solicitud = existente

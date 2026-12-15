@@ -349,6 +349,9 @@ model SolicitudEstimacionVenta {
   codigoPostal      String?
   notas             String?            // "Notas de la Cotización" del vendedor
   solicitadoPor     String?            // vendedor que la pidió
+  // Casilla del ERP: si Ventas pide también el flete MX. Si es false, Logística
+  // no ve ni captura ese concepto.
+  estimarFleteMX    Boolean   @default(true)
 
   estatus           String    @default("Pendiente") // Pendiente | Estimada | Cancelada
   solicitadaAt      DateTime  @default(now())

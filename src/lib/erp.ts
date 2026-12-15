@@ -579,6 +579,8 @@ export async function enviarEstimacionVentaAlERP(solicitudId: string): Promise<{
         flete_usa: precioFleteUSA,
         importacion: precioImportacion,
         flete_mx: precioFleteMX,
+        // 1 si Ventas pidió flete MX; con 0, flete_mx va en 0 y no se debe usar.
+        estimarFleteMx: s.estimarFleteMX ? 1 : 0,
         preciosSugeridos: {
           fleteUSA: precioFleteUSA,
           importacion: precioImportacion,

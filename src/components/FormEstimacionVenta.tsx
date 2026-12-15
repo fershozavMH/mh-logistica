@@ -35,6 +35,7 @@ export default function FormEstimacionVenta({
   monedaMX,
   tipoCambio,
   estimada,
+  estimarFleteMX,
   accion,
 }: {
   id: string;
@@ -43,8 +44,11 @@ export default function FormEstimacionVenta({
   monedaMX: string | null;
   tipoCambio: number | null;
   estimada: boolean;
+  // false = Ventas no pidió flete MX en el ERP: no se muestra ni se captura
+  estimarFleteMX: boolean;
   accion: (formData: FormData) => Promise<void>;
 }) {
+  const conceptos = CONCEPTOS.filter((c) => estimarFleteMX || c.clave !== "FleteMX");
   return (
     <form
       action={accion}
@@ -57,7 +61,7 @@ export default function FormEstimacionVenta({
         const lineas: string[] = [];
         let alguno = false;
         let alto = false;
-        for (const c of CONCEPTOS) {
+        for (const c of conceptos) {
           const costo = leerMonto(fd.get(`costo${c.clave}`));
           const precio = leerMonto(fd.get(`precio${c.clave}`));
           if (costo === null || precio === null) {
@@ -102,7 +106,7 @@ export default function FormEstimacionVenta({
             </tr>
           </thead>
           <tbody>
-            {CONCEPTOS.map((c) => (
+            {conceptos.map((c) => (
               <tr key={c.clave}>
                 <td className="pr-3 py-1 whitespace-nowrap">
                   {c.label} <span className="text-ink-muted">{c.usd ? "(USD)" : ""}</span>
@@ -126,25 +130,31 @@ export default function FormEstimacionVenta({
         </table>
       </div>
       <div className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-ink-secondary">Moneda flete MX</span>
-          <select name="fleteMXMoneda" defaultValue={monedaMX === "USD" ? "USD" : "MXN"} className={claseInput}>
-            <option value="MXN">Pesos (MXN)</option>
-            <option value="USD">Dólares (USD)</option>
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-ink-secondary">Tipo de cambio</span>
-          <input
-            type="text"
-            inputMode="decimal"
-            name="tipoCambio"
-            defaultValue={tipoCambio ?? ""}
-            placeholder="Solo si es en pesos"
-            onFocus={(e) => e.currentTarget.select()}
-            className={claseInput}
-          />
-        </label>
+        {estimarFleteMX ? (
+          <>
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="text-ink-secondary">Moneda flete MX</span>
+              <select name="fleteMXMoneda" defaultValue={monedaMX === "USD" ? "USD" : "MXN"} className={claseInput}>
+                <option value="MXN">Pesos (MXN)</option>
+                <option value="USD">Dólares (USD)</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="text-ink-secondary">Tipo de cambio</span>
+              <input
+                type="text"
+                inputMode="decimal"
+                name="tipoCambio"
+                defaultValue={tipoCambio ?? ""}
+                placeholder="Solo si es en pesos"
+                onFocus={(e) => e.currentTarget.select()}
+                className={claseInput}
+              />
+            </label>
+          </>
+        ) : (
+          <p className="text-xs text-ink-muted">Ventas no pidió flete MX.</p>
+        )}
         <SubmitButton
           pendingText="Enviando al ERP…"
           className="rounded-lg bg-brand-orange-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-orange-600"
