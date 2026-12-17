@@ -11,6 +11,8 @@ import { enviarOrdenAlERP, cancelarOrdenEnERP, sincronizarUnidadERP, sincronizar
 import { registrarAuditoria } from "@/lib/audit";
 import { PREFIJO_PROVEEDOR_LOGISTICA } from "@/lib/proveedores";
 import { redondear2 } from "@/lib/validacion";
+import { clasificarCon, getRangos } from "@/lib/categorias-server";
+import { buscarRango, evaluar, textoRango } from "@/lib/semaforo";
 import { ESTATUS_PAGO, FLETE_USA_SLOTS, FORMA_PAGO, gastoFleteUSAPerteneceASlot, type FormaPago } from "@/lib/constants";
 
 // Barrera real de seguridad para el acceso de "solo lectura" (Dirección): el
@@ -464,6 +466,8 @@ export async function updateShipmentInfo(shipmentId: string, formData: FormData)
       equipoDescripcion: str(formData, "equipoDescripcion"),
       categoria: str(formData, "categoria"),
       tipoUnidad: str(formData, "tipoUnidad"),
+      // "" en el formulario = quitar la subcategoría
+      subcategoria: formData.has("subcategoria") ? str(formData, "subcategoria") ?? null : undefined,
       cliente: str(formData, "cliente"),
       serie: str(formData, "serie"),
       vendedor: str(formData, "vendedor"),
@@ -733,6 +737,34 @@ export async function generarOrdenDePago(shipmentId: string, formData: FormData)
   const tipoCambioTexto = str(formData, "tipoCambio");
   const tipoCambio = tipoCambioTexto ? num(formData, "tipoCambio") : null;
 
+  // Semáforo de importación: se compara el costo de importación de la unidad
+  // (USD, sin Bond/Canadá) contra el rango de su categoría/subcategoría. En
+  // rojo no se genera la orden sin justificación.
+  let semaforo: {
+    semaforoImportacion: string;
+    semaforoMontoUSD: number;
+    semaforoRango: string | null;
+    justificacionSemaforo: string | null;
+  } | null = null;
+  if (montos.costoImportacion > 0) {
+    const clase = await clasificarCon({ categoria: s.categoria, subcategoria: s.subcategoria });
+    const rango = buscarRango(await getRangos(), clase.categoria, clase.subcategoria);
+    const montoUSD = shipmentActualizado.costoImportacion;
+    const color = evaluar(montoUSD, rango);
+    const justificacion = (str(formData, "justificacionSemaforo") ?? "").slice(0, 1000) || null;
+    if (color === "rojo" && (!justificacion || justificacion.length < 10)) {
+      throw new Error(
+        `La importación (${montoUSD.toLocaleString("es-MX")} USD) está en ROJO para ${rango ? textoRango(rango) : "su categoría"}. Escribe la justificación (mínimo 10 letras) para generar la orden.`
+      );
+    }
+    semaforo = {
+      semaforoImportacion: color,
+      semaforoMontoUSD: montoUSD,
+      semaforoRango: rango ? textoRango(rango) : null,
+      justificacionSemaforo: color === "verde" ? null : justificacion,
+    };
+  }
+
   // Gasto del chofer (pidió Alma): la parte del Flete USA de esta orden que
   // es "Pago operador". Ya va dentro de costoFleteUSA y del total.
   const gastoAdicionalFlete = redondear2(
@@ -765,6 +797,7 @@ export async function generarOrdenDePago(shipmentId: string, formData: FormData)
       detalleFleteUSA,
       costoGastoAdicionalFlete: gastoAdicionalFlete,
       ...datosBancarios,
+      ...(semaforo ?? {}),
     },
   });
 
@@ -780,7 +813,9 @@ export async function generarOrdenDePago(shipmentId: string, formData: FormData)
     entidad: "PaymentOrder",
     entidadId: order.folio,
     usuario: await usuarioBitacora(),
-    detalle: `Unidad ${s.folio} · total USD ${total} · ${datosBancarios.formaPago} · proveedor ${datosBancarios.proveedorNombre}`,
+    detalle: `Unidad ${s.folio} · total USD ${total} · ${datosBancarios.formaPago} · proveedor ${datosBancarios.proveedorNombre}${
+      semaforo ? ` · semáforo ${semaforo.semaforoImportacion}` : ""
+    }`,
   });
 
   await enviarOrdenAlERP(order.id);
@@ -1367,6 +1402,7 @@ export async function capturarEstimacion(formData: FormData) {
         solicitudId: id,
         erpEquipoId: actual.erpEquipoId,
         categoria: actual.categoria,
+        subcategoria: actual.subcategoria,
         solicitadaAt: actual.solicitadaAt,
         cotizadaAt: ahora,
         horas: Math.max(0, (ahora.getTime() - actual.solicitadaAt.getTime()) / 3_600_000),
@@ -1443,6 +1479,7 @@ async function operacionDesdeEstimacion(solicitudId: string) {
     if (sol.serie && (!existente.serie || existente.serie === "S/N")) completar.serie = sol.serie;
     if (sol.proveedor && !existente.proveedorCompra) completar.proveedorCompra = sol.proveedor;
     if (sol.origenCiudad && !existente.origenCiudad) completar.origenCiudad = sol.origenCiudad;
+    if (sol.subcategoria && !existente.subcategoria) completar.subcategoria = sol.subcategoria;
     if (Object.keys(completar).length) {
       await prisma.shipment.update({ where: { id: existente.id }, data: completar });
     }
@@ -1465,6 +1502,8 @@ async function operacionDesdeEstimacion(solicitudId: string) {
     cliente: "Sin cliente",
     proveedorCompra: sol.proveedor,
     origenCiudad: sol.origenCiudad,
+    categoria: sol.categoria,
+    subcategoria: sol.subcategoria,
     estatus: "Pendiente",
     origenERP: true,
     erpUnidadSincronizada: true,
@@ -1556,6 +1595,7 @@ export async function capturarEstimacionVenta(formData: FormData) {
     throw new Error("Un monto pasa de 1,000,000 USD; revisa que no tenga dígitos de más.");
   }
 
+  const ahora = new Date();
   await prisma.solicitudEstimacionVenta.update({
     where: { id },
     data: {
@@ -1565,12 +1605,29 @@ export async function capturarEstimacionVenta(formData: FormData) {
       fleteMXMoneda: hayMX ? moneda : null,
       tipoCambio: hayMX && moneda === "MXN" ? tipoCambio : null,
       estimadoPor: await nombreSesion(),
-      estimadoAt: new Date(),
+      estimadoAt: ahora,
       estatus: "Estimada",
       erpEnviado: false,
       erpError: null,
     },
   });
+  // Tiempo para cotizar de Ventas: igual que Compras, solo la primera
+  // respuesta después de cada pedido (las correcciones no cuentan).
+  if (actual.estatus === "Pendiente") {
+    await prisma.estimacionCiclo.create({
+      data: {
+        origen: "Ventas",
+        solicitudVentaId: id,
+        erpEquipoId: actual.equipoCodigo ?? actual.erpEquipoId,
+        categoria: actual.categoria,
+        subcategoria: actual.subcategoria,
+        solicitadaAt: actual.solicitadaAt,
+        cotizadaAt: ahora,
+        horas: Math.max(0, (ahora.getTime() - actual.solicitadaAt.getTime()) / 3_600_000),
+        cotizadoPor: await nombreSesion(),
+      },
+    });
+  }
   await registrarAuditoria({
     accion: actual.estatus === "Pendiente" ? "estimacion_venta.capturar" : "estimacion_venta.corregir",
     entidad: "SolicitudEstimacionVenta",

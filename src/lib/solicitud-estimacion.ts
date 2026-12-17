@@ -71,6 +71,8 @@ export const solicitudSchema = z.preprocess(sinNulos, z.object({
   modelo: textoCorto(100),
   // tipo de máquina (retro, grúa, elevador...) para los tiempos por categoría
   categoria: textoCorto(100),
+  // subcategoría del catálogo del ERP (MH Sub Categoria Equipo, ej. "TITAN")
+  subcategoria: textoCorto(140),
   fotoUrl: foto,
   origenCiudad: textoCorto(150),
   fronteraCiudad: textoCorto(150),

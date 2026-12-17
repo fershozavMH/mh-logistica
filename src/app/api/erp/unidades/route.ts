@@ -16,7 +16,8 @@ import { codigoEquipo } from "@/lib/erp-equipo";
 // {
 //   "erpId": "MH00250",                         // obligatorio — Trato en el ERP
 //   "equipoDescripcion": "Retroexcavadora CAT 420F",
-//   "categoria": "Retroexcavadora",
+//   "categoria": "MAQUINARIA AMARILLA",         // MH Categoria Equipo
+//   "subcategoria": "RETROEXCAVADORA",          // MH Sub Categoria Equipo
 //   "serie": "CAT0420FXXXX",
 //   "cliente": "Constructora X",                // "Inventario" si es de inventario
 //   "vendedor": "Nombre del vendedor",
@@ -45,6 +46,7 @@ const unidadSchema = z.object({
   erpId: z.string({ message: "es obligatorio" }).trim().min(1, "es obligatorio").max(100),
   equipoDescripcion: textoCorto(),
   categoria: textoCorto(100),
+  subcategoria: textoCorto(140),
   tipoUnidad: textoCorto(50),
   serie: textoCorto(100),
   cliente: textoCorto(),
@@ -120,6 +122,7 @@ export async function POST(req: NextRequest) {
   const campos = {
     equipoDescripcion: d.equipoDescripcion,
     categoria: d.categoria,
+    subcategoria: d.subcategoria,
     tipoUnidad: d.tipoUnidad,
     serie: d.serie,
     cliente: d.cliente,

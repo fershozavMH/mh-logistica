@@ -1,4 +1,5 @@
 import SubmitButton from "@/components/SubmitButton";
+import { ETIQUETA_SEMAFORO, type ColorSemaforo } from "@/lib/semaforo";
 import FotoMini from "@/components/FotoMini";
 import { fotoSrc } from "@/lib/foto-url";
 import { notFound } from "next/navigation";
@@ -366,6 +367,23 @@ export default async function OrdenPagoPage({ params }: { params: Promise<{ id: 
                 </p>
               )}
             </div>
+          </div>
+        )}
+
+        {order.semaforoImportacion && (
+          <div className="mb-8 print:mb-4 text-sm">
+            <p className="text-xs uppercase tracking-wide text-ink-muted mb-1">Semáforo de importación</p>
+            <p className="text-ink-primary flex items-center gap-2">
+              <span
+                className={`inline-block h-3 w-3 rounded-full ${
+                  { verde: "bg-green-500", amarillo: "bg-yellow-400", rojo: "bg-red-500" }[order.semaforoImportacion] ?? "bg-gray-300"
+                }`}
+              />
+              {ETIQUETA_SEMAFORO[order.semaforoImportacion as ColorSemaforo] ?? order.semaforoImportacion}
+              {order.semaforoMontoUSD != null && ` · importación de la unidad ${order.semaforoMontoUSD.toLocaleString("es-MX")} USD`}
+            </p>
+            {order.semaforoRango && <p className="text-xs text-ink-muted">{order.semaforoRango}</p>}
+            {order.justificacionSemaforo && <p className="text-ink-primary mt-1">Justificación: {order.justificacionSemaforo}</p>}
           </div>
         )}
 

@@ -8,6 +8,8 @@ import { getReporteDiario } from "@/lib/queries";
 import { formatFecha, coincideBusqueda } from "@/lib/constants";
 import { calcularTimelineEstatus } from "@/lib/ciclo";
 import { analisisMovimientoHoy } from "@/lib/analisis";
+import PrintButton from "@/components/PrintButton";
+import ImprimirAlAbrir from "@/components/ImprimirAlAbrir";
 
 export const dynamic = "force-dynamic";
 
@@ -22,9 +24,9 @@ export const dynamic = "force-dynamic";
 export default async function OperacionPublicaPage({
   searchParams,
 }: {
-  searchParams: Promise<{ buscar?: string }>;
+  searchParams: Promise<{ buscar?: string; pdf?: string }>;
 }) {
-  const { buscar } = await searchParams;
+  const { buscar, pdf } = await searchParams;
   const hoy = new Date();
   const diario = await getReporteDiario(hoy);
 
@@ -44,7 +46,16 @@ export default async function OperacionPublicaPage({
             <p className="text-xs text-ink-muted capitalize truncate">{formatFecha(hoy)} · Machinery Hunters</p>
           </div>
         </div>
+        <PrintButton />
       </header>
+      {pdf === "1" && <ImprimirAlAbrir />}
+      {/* encabezado solo para el PDF/impresión (el de arriba no se imprime) */}
+      <div className="hidden print:block px-4 pt-2">
+        <p className="text-base font-semibold">Machinery Hunters · Equipos en operación</p>
+        <p className="text-xs text-ink-muted">
+          Corte: {hoy.toLocaleString("es-MX", { timeZone: "America/Hermosillo", dateStyle: "long", timeStyle: "short" })}
+        </p>
+      </div>
 
       <main className="flex-1 overflow-y-auto p-4 md:p-8 space-y-6">
         <EntregasHoyBanner entregas={diario.entregasHoy} hrefFor={(s) => `/publico/unidad/${s.tokenPublico}`} publico />

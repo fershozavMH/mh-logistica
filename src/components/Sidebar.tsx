@@ -17,6 +17,7 @@ import {
   Users,
   Plug,
   ClipboardList,
+  TrafficCone,
 } from "lucide-react";
 import Globe from "@/components/Globe";
 
@@ -88,7 +89,7 @@ export default function Sidebar({ soloLectura = false, admin = false, porCotizar
   if (pathname === "/login" || pathname.startsWith("/activar") || pathname.startsWith("/publico") || pathname === "/reportes/pantalla") return null;
 
   const base = soloLectura ? NAV.filter((item) => item.href !== "/importar") : NAV;
-  const items = admin ? [...base, { href: "/usuarios", label: "Usuarios", icon: Users }, { href: "/integracion", label: "Integración ERP", icon: Plug }] : base;
+  const items = admin ? [...base, { href: "/usuarios", label: "Usuarios", icon: Users }, { href: "/semaforo", label: "Semáforo importación", icon: TrafficCone }, { href: "/integracion", label: "Integración ERP", icon: Plug }] : base;
 
   return (
     <aside className="no-print hidden md:flex md:w-64 md:flex-col bg-brand-navy text-white shrink-0">
