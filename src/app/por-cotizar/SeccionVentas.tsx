@@ -5,7 +5,7 @@ import SubmitButton from "@/components/SubmitButton";
 import { capturarEstimacionVenta, reenviarEstimacionVenta } from "@/lib/actions";
 import { prisma } from "@/lib/prisma";
 import { formatFecha } from "@/lib/constants";
-import { BarraDescartar, CasillaDescartar, Clasificacion } from "./Limpieza";
+import { BarraDescartar, BotonDescartar, CasillaDescartar, Clasificacion } from "./Limpieza";
 import type { Catalogo, Subcategoria } from "@/lib/categorias";
 
 // Solicitudes que manda Ventas desde el ERP: cuánto cuesta llevar un equipo a
@@ -112,6 +112,7 @@ function Encabezado({ s, extras }: { s: SolicitudVenta; extras: Extras }) {
       {!s.estimarFleteMX && <Pill tone="gray">Sin flete MX</Pill>}
       <Clasificacion tipo="venta" s={s} {...extras} />
       {!extras.soloLectura && <CasillaDescartar tipo="venta" id={s.id} />}
+      {!extras.soloLectura && <BotonDescartar tipo="venta" id={s.id} nombre={s.equipoNombre} />}
     </div>
   );
 }

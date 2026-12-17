@@ -8,7 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { esSoloLectura } from "@/lib/auth-server";
 import { formatMXN, formatFecha } from "@/lib/constants";
 import SeccionVentas, { getSolicitudesVenta } from "./SeccionVentas";
-import { BarraDescartar, CasillaDescartar, Clasificacion } from "./Limpieza";
+import { BarraDescartar, BotonDescartar, CasillaDescartar, Clasificacion } from "./Limpieza";
 import { getCatalogo, getSubcategorias } from "@/lib/categorias-server";
 
 const usd = (n: number | null | undefined) =>
@@ -161,6 +161,7 @@ export default async function PorCotizarPage() {
                     {s.estimadoAt && <Pill tone="orange">Reabierta por Compras</Pill>}
                     <Clasificacion tipo="compra" s={s} {...extras} />
                     {!soloLectura && <CasillaDescartar tipo="compra" id={s.id} />}
+                    {!soloLectura && <BotonDescartar tipo="compra" id={s.id} nombre={s.equipoDescripcion} />}
                   </div>
                   <p className="text-xs text-ink-muted">
                     {[
@@ -198,6 +199,7 @@ export default async function PorCotizarPage() {
                     {s.erpEnviado ? <Pill tone="green">✓ Cotizado</Pill> : <Pill tone="orange">No confirmada por el ERP</Pill>}
                     <Clasificacion tipo="compra" s={s} {...extras} />
                     {!soloLectura && <CasillaDescartar tipo="compra" id={s.id} />}
+                    {!soloLectura && <BotonDescartar tipo="compra" id={s.id} nombre={s.equipoDescripcion} />}
                   </div>
                   <DatosParaCotizar s={s} conFoto={idsConFoto.has(s.id)} />
                   <p className="text-xs text-ink-muted">
