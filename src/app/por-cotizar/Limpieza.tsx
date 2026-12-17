@@ -38,6 +38,24 @@ export function CasillaDescartar({ tipo, id }: { tipo: Tipo; id: string }) {
   );
 }
 
+// Botón de cada tarjeta: descarta solo esa solicitud, con confirmación. Usa la
+// misma acción que "Descartar marcadas" (borrado lógico, no cuenta en Reportes).
+export function BotonDescartar({ tipo, id, nombre }: { tipo: Tipo; id: string; nombre: string }) {
+  return (
+    <form action={descartarSolicitudes} className="ml-auto">
+      <input type="hidden" name="tipo" value={tipo} />
+      <input type="hidden" name="ids" value={id} />
+      <ConfirmSubmitButton
+        confirmText={`¿Descartar "${nombre}"? Deja de verse en Por cotizar y no cuenta en los tiempos de Reportes. No se avisa al ERP; si el ERP la vuelve a mandar, reaparece. La unidad que se haya creado en Operaciones no se borra.`}
+        title="Descartar esta solicitud (prueba o duplicada)"
+        className="rounded-lg border border-red-300 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+      >
+        Descartar
+      </ConfirmSubmitButton>
+    </form>
+  );
+}
+
 // Categoría del ERP de la solicitud y, para quien puede editar, una lista para
 // elegir o corregir la subcategoría.
 export function Clasificacion({
