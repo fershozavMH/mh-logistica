@@ -30,6 +30,8 @@ import { codigoEquipo } from "@/lib/erp-equipo";
 //   "solicitadoPor": "Nombre de quien la pidió",
 //   "usuarioErp": "usuario@machineryhunters.com", // usuario del ERP; se regresa en log_estimacion
 //   "notas": "Comentarios para Logística",
+//   "categoria": "GRUA",                        // MH Categoria Equipo
+//   "subcategoria": "TITAN",                    // MH Sub Categoria Equipo
 //   "cancelar": false                           // true = Compras canceló la solicitud
 // }
 //
@@ -99,6 +101,7 @@ export async function POST(req: NextRequest) {
       anio: d.anio,
       modelo: d.modelo,
       categoria: d.categoria,
+      subcategoria: d.subcategoria,
       fronteraCiudad: d.fronteraCiudad,
       destinoEstado: d.destinoEstado,
       destinoCiudad: d.destinoCiudad,
@@ -115,6 +118,9 @@ export async function POST(req: NextRequest) {
           data: {
             ...campos,
             estatus: "Pendiente",
+            // si se había descartado como prueba y el ERP la vuelve a mandar, reaparece
+            descartadaAt: null,
+            descartadaPor: null,
             ...(existente.estatus !== "Pendiente" ? { solicitadaAt: new Date() } : {}),
           },
         })

@@ -8,6 +8,8 @@ import { prisma } from "@/lib/prisma";
 import { esSoloLectura } from "@/lib/auth-server";
 import { formatMXN, formatFecha } from "@/lib/constants";
 import SeccionVentas, { getSolicitudesVenta } from "./SeccionVentas";
+import { BarraDescartar, CasillaDescartar, Clasificacion } from "./Limpieza";
+import { getCatalogo, getSubcategorias } from "@/lib/categorias-server";
 
 const usd = (n: number | null | undefined) =>
   (n ?? 0).toLocaleString("es-MX", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
@@ -29,7 +31,7 @@ type Solicitud = Awaited<ReturnType<typeof getSolicitudes>>[number];
 // omite por defecto en Prisma para no inflar la página).
 async function getIdsConFoto() {
   const filas = await prisma.solicitudEstimacion.findMany({
-    where: { estatus: { not: "Cancelada" }, fotoUrl: { not: null } },
+    where: { estatus: { not: "Cancelada" }, descartadaAt: null, fotoUrl: { not: null } },
     select: { id: true },
   });
   return new Set(filas.map((f) => f.id));
@@ -87,7 +89,7 @@ function DatosParaCotizar({ s, conFoto }: { s: Solicitud; conFoto: boolean }) {
 
 function getSolicitudes() {
   return prisma.solicitudEstimacion.findMany({
-    where: { estatus: { not: "Cancelada" } },
+    where: { estatus: { not: "Cancelada" }, descartadaAt: null },
     orderBy: { createdAt: "desc" },
   });
 }
@@ -110,12 +112,15 @@ function FormularioEstimacion({ s, soloLectura }: { s: Solicitud; soloLectura: b
 }
 
 export default async function PorCotizarPage() {
-  const [solicitudes, soloLectura, idsConFoto, solicitudesVenta] = await Promise.all([
+  const [solicitudes, soloLectura, idsConFoto, solicitudesVenta, catalogo, subcategorias] = await Promise.all([
     getSolicitudes(),
     esSoloLectura(),
     getIdsConFoto(),
     getSolicitudesVenta(),
+    getCatalogo(),
+    getSubcategorias(),
   ]);
+  const extras = { catalogo, subcategorias, soloLectura };
   const pendientes = solicitudes.filter((s) => s.estatus === "Pendiente");
   const pendientesVenta = solicitudesVenta.filter((s) => s.estatus === "Pendiente").length;
   const estimadas = solicitudes.filter((s) => s.estatus === "Estimada");
@@ -137,6 +142,8 @@ export default async function PorCotizarPage() {
           />
         </div>
 
+        {!soloLectura && <BarraDescartarCard tipo="compra" total={solicitudes.length} />}
+
         <Card>
           <CardHeader
             title="Pendientes de estimar"
@@ -152,6 +159,8 @@ export default async function PorCotizarPage() {
                     <p className="font-semibold text-sm">{s.equipoDescripcion}</p>
                     <Pill tone="blue">{s.erpEquipoId}</Pill>
                     {s.estimadoAt && <Pill tone="orange">Reabierta por Compras</Pill>}
+                    <Clasificacion tipo="compra" s={s} {...extras} />
+                    {!soloLectura && <CasillaDescartar tipo="compra" id={s.id} />}
                   </div>
                   <p className="text-xs text-ink-muted">
                     {[
@@ -173,7 +182,7 @@ export default async function PorCotizarPage() {
           )}
         </Card>
 
-        <SeccionVentas solicitudes={solicitudesVenta} soloLectura={soloLectura} />
+        <SeccionVentas solicitudes={solicitudesVenta} soloLectura={soloLectura} catalogo={catalogo} subcategorias={subcategorias} />
 
         <Card>
           <CardHeader title="Cotizadas" subtitle="Ya enviadas al ERP. Si hubo un error, usa Corregir y vuelve a enviar" />
@@ -187,6 +196,8 @@ export default async function PorCotizarPage() {
                     <p className="font-semibold text-sm">{s.equipoDescripcion}</p>
                     <Pill tone="blue">{s.erpEquipoId}</Pill>
                     {s.erpEnviado ? <Pill tone="green">✓ Cotizado</Pill> : <Pill tone="orange">No confirmada por el ERP</Pill>}
+                    <Clasificacion tipo="compra" s={s} {...extras} />
+                    {!soloLectura && <CasillaDescartar tipo="compra" id={s.id} />}
                   </div>
                   <DatosParaCotizar s={s} conFoto={idsConFoto.has(s.id)} />
                   <p className="text-xs text-ink-muted">
@@ -222,3 +233,13 @@ export default async function PorCotizarPage() {
     </>
   );
 }
+
+function BarraDescartarCard({ tipo, total }: { tipo: "compra" | "venta"; total: number }) {
+  if (total === 0) return null;
+  return (
+    <Card>
+      <BarraDescartar tipo={tipo} total={total} />
+    </Card>
+  );
+}
+

@@ -29,8 +29,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   // Alerta de solicitudes de estimación pendientes (solo con sesión); si la base falla, no tumba la página.
   const porCotizar = sesion
     ? await Promise.all([
-        prisma.solicitudEstimacion.count({ where: { estatus: "Pendiente" } }),
-        prisma.solicitudEstimacionVenta.count({ where: { estatus: "Pendiente" } }),
+        prisma.solicitudEstimacion.count({ where: { estatus: "Pendiente", descartadaAt: null } }),
+        prisma.solicitudEstimacionVenta.count({ where: { estatus: "Pendiente", descartadaAt: null } }),
       ])
         .then(([compra, venta]) => compra + venta)
         .catch(() => 0)

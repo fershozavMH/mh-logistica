@@ -612,3 +612,79 @@ export async function enviarEstimacionVentaAlERP(solicitudId: string): Promise<{
     return { ok: false, error };
   }
 }
+
+// ---------------------------------------------------------------------------
+// Catálogo de categorías de equipo (MH Categoria / MH Sub Categoria Equipo)
+// ---------------------------------------------------------------------------
+
+const CLAVE_CATEGORIAS = "categorias";
+
+const filaSubcategoriaSchema = z.object({
+  name: z.string().min(1),
+  mh_categoria_equipo: z.string().nullish(),
+  disabled: z.union([z.number(), z.boolean()]).nullish(),
+});
+const filaCategoriaSchema = z.object({
+  name: z.string().min(1),
+  disabled: z.union([z.number(), z.boolean()]).nullish(),
+});
+
+// Trae el catálogo completo con frappe.client.get_list (la llave de
+// logistica-api necesita permiso de lectura sobre los dos doctypes). Las
+// subcategorías que ya no vienen, las deshabilitadas o las de una categoría
+// deshabilitada quedan inactivas (no se borran: puede haber registros viejos).
+export async function sincronizarCategorias(): Promise<{ ok: boolean; actualizadas?: number; error?: string }> {
+  const lista = (doctype: string, fields: string[]) =>
+    llamarERP<unknown>({
+      metodo: "GET",
+      endpoint: "frappe.client.get_list",
+      query: { doctype, fields: JSON.stringify(fields), limit_page_length: "0" },
+      referencia: doctype,
+      reintentos: 1,
+    });
+  try {
+    const categorias = z.array(filaCategoriaSchema).parse((await lista("MH Categoria Equipo", ["name", "disabled"])) ?? []);
+    const subs = z
+      .array(filaSubcategoriaSchema)
+      .parse((await lista("MH Sub Categoria Equipo", ["name", "mh_categoria_equipo", "disabled"])) ?? []);
+    if (subs.length === 0) throw new Error("El ERP regresó el catálogo de subcategorías vacío.");
+
+    const activas = new Set(categorias.filter((c) => !c.disabled).map((c) => c.name));
+    const vistos = new Set<string>();
+    for (const s of subs) {
+      vistos.add(s.name);
+      const categoria = s.mh_categoria_equipo?.trim() || "OTROS";
+      const activo = !s.disabled && activas.has(categoria);
+      await prisma.subcategoriaEquipo.upsert({
+        where: { nombre: s.name },
+        create: { nombre: s.name, categoria, activo },
+        update: { categoria, activo },
+      });
+    }
+    await prisma.subcategoriaEquipo.updateMany({ where: { nombre: { notIn: [...vistos] } }, data: { activo: false } });
+    await prisma.integracionEstado.upsert({
+      where: { clave: CLAVE_CATEGORIAS },
+      create: { clave: CLAVE_CATEGORIAS, ultimaVez: new Date() },
+      update: { ultimaVez: new Date(), ultimoError: null },
+    });
+    return { ok: true, actualizadas: subs.length };
+  } catch (err) {
+    const primero = err instanceof z.ZodError ? err.issues[0] : undefined;
+    const error = (
+      primero ? `El catálogo llegó con un formato inesperado (${primero.path.join(".")}: ${primero.message})` : mensajeError(err)
+    ).slice(0, 500);
+    await prisma.integracionEstado
+      .upsert({
+        where: { clave: CLAVE_CATEGORIAS },
+        create: { clave: CLAVE_CATEGORIAS, ultimaVez: new Date(0), ultimoError: error },
+        update: { ultimoError: error },
+      })
+      .catch(() => {});
+    await registrarAuditoria({ accion: "erp.categorias.error", entidad: "ERP", detalle: error });
+    return { ok: false, error };
+  }
+}
+
+export async function getEstadoCategorias() {
+  return prisma.integracionEstado.findUnique({ where: { clave: CLAVE_CATEGORIAS } });
+}

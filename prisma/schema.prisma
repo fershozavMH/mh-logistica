@@ -32,6 +32,11 @@ model Shipment {
   semana            Int?
   equipoDescripcion String
   categoria         String?
+  // Subcategoría del catálogo del ERP (MH Sub Categoria Equipo, ej. "TITAN");
+  // su categoría (GRUA, CONCRETO...) sale del catálogo SubcategoriaEquipo.
+  // categoria de arriba es la lista vieja de la app y se sigue usando para el
+  // índice de complejidad; los reportes por categoría la traducen al ERP.
+  subcategoria      String?
   tipoUnidad        String?  // CAMION | AMARILLO
   serie             String
   cliente           String
@@ -244,6 +249,15 @@ model PaymentOrder {
   tipoCambioPago     Float?
   referenciaBancaria String?
 
+  // Semáforo de importación: al generar una orden que incluye Importación se
+  // compara el costo de importación de la unidad (USD, sin Bond/Canadá) con
+  // el rango de su categoría/subcategoría (RangoImportacion). En rojo la
+  // justificación es obligatoria. null = la orden no incluyó Importación.
+  semaforoImportacion   String?  // verde | amarillo | rojo | sin-referencia
+  semaforoMontoUSD      Float?
+  semaforoRango         String?  // texto del rango con que se evaluó, ej. "GRUA / TITAN: verde ≤ 3,000 · amarillo ≤ 4,000"
+  justificacionSemaforo String?
+
   // Borrado lógico — solo las órdenes canceladas se pueden eliminar, y la
   // fila se queda (el folio nunca se reutiliza).
   eliminadaAt       DateTime?
@@ -289,8 +303,14 @@ model SolicitudEstimacion {
   // Tipo de máquina (retro, grúa, elevador...) para separar los tiempos de
   // cotización por categoría; opcional hasta que el ERP lo mande.
   categoria           String?
+  // Subcategoría del catálogo del ERP; la manda el ERP o la elige Logística.
+  subcategoria        String?
 
   estatus           String    @default("Pendiente") // Pendiente | Estimada | Cancelada
+  // Registro de prueba descartado por Logística: no se ve en Por cotizar ni
+  // cuenta en Reportes. Si el ERP vuelve a mandar la solicitud, reaparece.
+  descartadaAt      DateTime?
+  descartadaPor     String?
   // Cuándo se pidió por última vez (alta o reapertura desde el ERP). Con
   // cotizadaAt da el tiempo de respuesta de Logística.
   solicitadaAt      DateTime  @default(now())
@@ -337,6 +357,7 @@ model SolicitudEstimacionVenta {
 
   equipoNombre      String
   categoria         String?
+  subcategoria      String?
   // data URL WebP normalizado (se sirve por /api/foto/estimacion-venta/<id>) o link http(s)
   fotoUrl           String?
   ciudad            String?            // dónde está el equipo
@@ -357,6 +378,8 @@ model SolicitudEstimacionVenta {
   estimarFleteMX    Boolean   @default(true)
 
   estatus           String    @default("Pendiente") // Pendiente | Estimada | Cancelada
+  descartadaAt      DateTime?
+  descartadaPor     String?
   solicitadaAt      DateTime  @default(now())
 
   // Lo que captura Logística: costo real esperado y precio sugerido al
@@ -381,16 +404,25 @@ model SolicitudEstimacionVenta {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
+  ciclos            EstimacionCiclo[]
+
   @@index([estatus])
   @@index([equipoCodigo])
 }
 
 model EstimacionCiclo {
   id            String              @id @default(cuid())
-  solicitudId   String
-  solicitud     SolicitudEstimacion @relation(fields: [solicitudId], references: [id], onDelete: Cascade)
+  // Compras (SolicitudEstimacion) o Ventas (SolicitudEstimacionVenta)
+  origen        String              @default("Compras")
+  solicitudId   String?
+  solicitud     SolicitudEstimacion? @relation(fields: [solicitudId], references: [id], onDelete: Cascade)
+  solicitudVentaId String?
+  solicitudVenta   SolicitudEstimacionVenta? @relation(fields: [solicitudVentaId], references: [id], onDelete: Cascade)
   erpEquipoId   String
   categoria     String?
+  subcategoria  String?
+  // true si la solicitud se descartó como prueba: no cuenta en Reportes
+  descartado    Boolean             @default(false)
   solicitadaAt  DateTime
   cotizadaAt    DateTime
   horas         Float               // cotizadaAt - solicitadaAt, en horas
@@ -612,4 +644,33 @@ model Sesion {
   agente    String?
 
   @@index([usuarioId])
+}
+
+// Catálogo de subcategorías de equipo del ERP (MH Sub Categoria Equipo), cada
+// una con su categoría (MH Categoria Equipo: GRUA, CONCRETO, ELEVACION,
+// MAQUINARIA AMARILLA, CAMIONES, AGRICOLA, OTROS). Se trae con "Sincronizar
+// categorías"; la migración lo deja precargado con lo que había el 16-dic-2026.
+model SubcategoriaEquipo {
+  nombre        String   @id
+  categoria     String
+  activo        Boolean  @default(true)
+  actualizadoAt DateTime @updatedAt
+
+  @@index([categoria])
+}
+
+// Rango de costo de importación (USD) para el semáforo de órdenes de pago.
+// subcategoria "" = rango de toda la categoría (se usa si la subcategoría no
+// tiene uno propio). Hasta verdeHasta es verde, hasta amarilloHasta amarillo,
+// arriba rojo (pide justificación).
+model RangoImportacion {
+  id             String   @id @default(cuid())
+  categoria      String
+  subcategoria   String   @default("")
+  verdeHasta     Float
+  amarilloHasta  Float
+  actualizadoPor String?
+  actualizadoAt  DateTime @updatedAt
+
+  @@unique([categoria, subcategoria])
 }

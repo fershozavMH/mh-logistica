@@ -5,13 +5,15 @@ import SubmitButton from "@/components/SubmitButton";
 import { capturarEstimacionVenta, reenviarEstimacionVenta } from "@/lib/actions";
 import { prisma } from "@/lib/prisma";
 import { formatFecha } from "@/lib/constants";
+import { BarraDescartar, CasillaDescartar, Clasificacion } from "./Limpieza";
+import type { Catalogo, Subcategoria } from "@/lib/categorias";
 
 // Solicitudes que manda Ventas desde el ERP: cuánto cuesta llevar un equipo a
 // un cliente. Logística captura costo real y precio sugerido por concepto.
 
 export function getSolicitudesVenta() {
   return prisma.solicitudEstimacionVenta.findMany({
-    where: { estatus: { not: "Cancelada" } },
+    where: { estatus: { not: "Cancelada" }, descartadaAt: null },
     orderBy: { createdAt: "desc" },
   });
 }
@@ -20,7 +22,7 @@ type SolicitudVenta = Awaited<ReturnType<typeof getSolicitudesVenta>>[number];
 
 async function getIdsConFoto() {
   const filas = await prisma.solicitudEstimacionVenta.findMany({
-    where: { estatus: { not: "Cancelada" }, fotoUrl: { not: null } },
+    where: { estatus: { not: "Cancelada" }, descartadaAt: null, fotoUrl: { not: null } },
     select: { id: true },
   });
   return new Set(filas.map((f) => f.id));
@@ -69,7 +71,7 @@ function Datos({ s, conFoto }: { s: SolicitudVenta; conFoto: boolean }) {
           {s.direccionPostal && <span className="text-xs text-ink-muted">· {s.direccionPostal}</span>}
         </p>
         <p className="text-xs text-ink-muted">
-          {[s.categoria, s.solicitadoPor && `Pidió: ${s.solicitadoPor}`, `Pedida ${formatFecha(s.createdAt)}`].filter(Boolean).join(" · ")}
+          {[s.solicitadoPor && `Pidió: ${s.solicitadoPor}`, `Pedida ${formatFecha(s.createdAt)}`].filter(Boolean).join(" · ")}
         </p>
         {s.notas && <p className="text-sm text-ink-secondary">“{s.notas}”</p>}
       </div>
@@ -99,13 +101,17 @@ function Formulario({ s }: { s: SolicitudVenta }) {
   );
 }
 
-function Encabezado({ s }: { s: SolicitudVenta }) {
+type Extras = { catalogo: Catalogo; subcategorias: Subcategoria[]; soloLectura: boolean };
+
+function Encabezado({ s, extras }: { s: SolicitudVenta; extras: Extras }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <p className="font-semibold text-sm">{s.equipoNombre}</p>
       <Pill tone="blue">{s.equipoCodigo ?? s.erpEquipoId}</Pill>
       <Pill tone="gray">Ventas</Pill>
       {!s.estimarFleteMX && <Pill tone="gray">Sin flete MX</Pill>}
+      <Clasificacion tipo="venta" s={s} {...extras} />
+      {!extras.soloLectura && <CasillaDescartar tipo="venta" id={s.id} />}
     </div>
   );
 }
@@ -113,10 +119,15 @@ function Encabezado({ s }: { s: SolicitudVenta }) {
 export default async function SeccionVentas({
   solicitudes,
   soloLectura,
+  catalogo,
+  subcategorias,
 }: {
   solicitudes: SolicitudVenta[];
   soloLectura: boolean;
+  catalogo: Catalogo;
+  subcategorias: Subcategoria[];
 }) {
+  const extras = { catalogo, subcategorias, soloLectura };
   const idsConFoto = await getIdsConFoto();
   const pendientes = solicitudes.filter((s) => s.estatus === "Pendiente");
   const estimadas = solicitudes.filter((s) => s.estatus === "Estimada");
@@ -126,15 +137,16 @@ export default async function SeccionVentas({
       <Card>
         <CardHeader
           title="Solicitudes de Ventas"
-          subtitle="Flete a la ciudad del cliente: el costo real va al estimado del equipo (Compras, pasa al Trato) y el precio sugerido a la cotización del vendedor"
+          subtitle="Flete a la ciudad del cliente: el costo va al estimado del equipo (Compras, pasa al Trato) y el precio sugerido a la cotización del vendedor"
         />
+        {!soloLectura && <BarraDescartar tipo="venta" total={solicitudes.length} />}
         {pendientes.length === 0 ? (
           <EmptyState text="No hay solicitudes de Ventas por cotizar." />
         ) : (
           <div className="divide-y divide-border">
             {pendientes.map((s) => (
               <div key={s.id} className="p-5 space-y-3">
-                <Encabezado s={s} />
+                <Encabezado s={s} extras={extras} />
                 {s.estimadoAt && <Pill tone="orange">Reabierta por Ventas</Pill>}
                 <Datos s={s} conFoto={idsConFoto.has(s.id)} />
                 {!soloLectura && <Formulario s={s} />}
@@ -153,7 +165,7 @@ export default async function SeccionVentas({
               return (
                 <div key={s.id} className="p-5 space-y-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <Encabezado s={s} />
+                    <Encabezado s={s} extras={extras} />
                     {s.erpEnviado ? <Pill tone="green">✓ Cotizado</Pill> : <Pill tone="orange">No confirmada por el ERP</Pill>}
                   </div>
                   <Datos s={s} conFoto={idsConFoto.has(s.id)} />
