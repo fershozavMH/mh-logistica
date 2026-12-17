@@ -68,3 +68,14 @@ test("acepta categoria opcional", () => {
   assert.ok(r.success);
   assert.equal(r.data.categoria, "Retroexcavadora");
 });
+
+test("guarda usuarioErp (para regresarlo en log_estimacion); null o vacío = no vino", () => {
+  const r = solicitudSchema.safeParse({ erpEquipoId: "EQUI-002077", usuarioErp: " comprador@machineryhunters.com " });
+  assert.ok(r.success);
+  assert.equal(r.data.usuarioErp, "comprador@machineryhunters.com");
+  for (const usuarioErp of [null, ""]) {
+    const v = solicitudSchema.safeParse({ erpEquipoId: "EQUI-002077", usuarioErp });
+    assert.ok(v.success);
+    assert.equal(v.data.usuarioErp, undefined);
+  }
+});

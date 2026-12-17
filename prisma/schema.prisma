@@ -273,6 +273,8 @@ model SolicitudEstimacion {
   precioCompra      Float?
   comprador         String?
   solicitadoPor     String?
+  // Usuario del ERP que pidió la cotización; se regresa en log_estimacion.
+  usuarioErp        String?
   notas             String?
 
   // Datos para cotizar que manda el ERP (opcionales; solicitudes viejas no los traen)
@@ -349,6 +351,7 @@ model SolicitudEstimacionVenta {
   codigoPostal      String?
   notas             String?            // "Notas de la Cotización" del vendedor
   solicitadoPor     String?            // vendedor que la pidió
+  usuarioErp        String?            // usuario del ERP que la pidió; se regresa en log_estimacion_venta
   // Casilla del ERP: si Ventas pide también el flete MX. Si es false, Logística
   // no ve ni captura ese concepto.
   estimarFleteMX    Boolean   @default(true)

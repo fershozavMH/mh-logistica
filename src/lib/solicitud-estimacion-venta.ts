@@ -33,6 +33,9 @@ export const solicitudVentaSchema = objeto({
   // "Notas de la Cotización" de la fila y el vendedor que la pide
   notas: textoCorto(2000),
   solicitadoPor: textoCorto(150),
+  // Usuario del ERP que pidió la cotización. Se regresa tal cual en
+  // log_estimacion_venta para que el ERP le avise con un comentario.
+  usuarioErp: textoCorto(150),
   // Casilla del ERP: 1 = Logística también estima el flete MX, 0 = no.
   // Acepta 1/0, "1"/"0" o true/false; si no viene, se estima (como antes).
   estimarFleteMx: z

@@ -504,6 +504,9 @@ export async function enviarEstimacionAlERP(solicitudId: string): Promise<{ ok: 
             : null,
         estimadoPor: s.estimadoPor,
         fecha: s.estimadoAt,
+        // Quien pidió la cotización en el ERP (tal como lo mandó), para que
+        // el ERP le escriba el comentario de aviso. null si no vino.
+        usuarioErp: s.usuarioErp,
       },
       referencia: s.erpEquipoId,
     });
@@ -588,6 +591,9 @@ export async function enviarEstimacionVentaAlERP(solicitudId: string): Promise<{
         },
         estimadoPor: s.estimadoPor,
         fecha: s.estimadoAt,
+        // Vendedor que pidió la cotización en el ERP (tal como lo mandó), para
+        // que el ERP le escriba el comentario de aviso. null si no vino.
+        usuarioErp: s.usuarioErp,
       },
       referencia: s.erpFilaId,
     });

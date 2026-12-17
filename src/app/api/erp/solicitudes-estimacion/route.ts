@@ -28,6 +28,7 @@ import { codigoEquipo } from "@/lib/erp-equipo";
 //   "precioCompra": 21025.00,
 //   "comprador": "Josue Acosta",
 //   "solicitadoPor": "Nombre de quien la pidió",
+//   "usuarioErp": "usuario@machineryhunters.com", // usuario del ERP; se regresa en log_estimacion
 //   "notas": "Comentarios para Logística",
 //   "cancelar": false                           // true = Compras canceló la solicitud
 // }
@@ -93,6 +94,7 @@ export async function POST(req: NextRequest) {
       precioCompra: d.precioCompra,
       comprador: d.comprador,
       solicitadoPor: d.solicitadoPor,
+      usuarioErp: d.usuarioErp,
       notas: d.notas,
       anio: d.anio,
       modelo: d.modelo,

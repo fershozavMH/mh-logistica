@@ -73,3 +73,14 @@ test("estimarFleteMx: 1/0, \"1\"/\"0\" o true/false; si no viene queda sin defin
   assert.equal(nulo.data.estimarFleteMx, undefined);
   assert.ok(!solicitudVentaSchema.safeParse({ ...base, estimarFleteMx: 2 }).success);
 });
+
+test("guarda usuarioErp (para regresarlo en log_estimacion_venta)", () => {
+  const r = solicitudVentaSchema.safeParse({
+    erpEquipoId: "EQUI-1",
+    erpFilaId: "fila-1",
+    equipo: { nombre: "Retro" },
+    usuarioErp: "vendedor@machineryhunters.com",
+  });
+  assert.ok(r.success, r.success ? "" : JSON.stringify(r.error.issues));
+  assert.equal(r.data.usuarioErp, "vendedor@machineryhunters.com");
+});

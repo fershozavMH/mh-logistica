@@ -80,6 +80,9 @@ export const solicitudSchema = z.preprocess(sinNulos, z.object({
   precioCompra: montoFlexible,
   comprador: textoCorto(150),
   solicitadoPor: textoCorto(150),
+  // Usuario del ERP que pidió la cotización. Se regresa tal cual en
+  // log_estimacion para que el ERP le avise con un comentario.
+  usuarioErp: textoCorto(150),
   notas: textoCorto(1000),
   cancelar: z.boolean().optional(),
 }));
