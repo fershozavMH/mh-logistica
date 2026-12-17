@@ -39,7 +39,7 @@ export default async function IntegracionPage({ searchParams }: { searchParams: 
     prisma.auditLog.findMany({ where: { entidad: "ERP" }, orderBy: { fecha: "desc" }, take: 15, select: { id: true, fecha: true, accion: true, httpStatus: true, detalle: true, entidadId: true } }),
     prisma.paymentOrder.count({ where: { erpEnviado: false, estatusPago: { not: "Cancelada" } } }).catch(() => 0),
     prisma.shipment.count({ where: { erpId: null, origenERP: false } }).catch(() => 0),
-    prisma.solicitudEstimacion.count({ where: { OR: [{ estatus: "Pendiente" }, { estatus: "Estimada", erpEnviado: false }] } }).catch(() => 0),
+    prisma.solicitudEstimacion.count({ where: { descartadaAt: null, OR: [{ estatus: "Pendiente" }, { estatus: "Estimada", erpEnviado: false }] } }).catch(() => 0),
   ]);
 
   const configurado = erpConfigurado();

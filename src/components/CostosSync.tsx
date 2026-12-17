@@ -87,3 +87,11 @@ export function SyncedHiddenInput({ campo }: { campo: keyof Costos }) {
   if (!ctx) throw new Error("SyncedHiddenInput debe usarse dentro de CostosSyncProvider");
   return <input type="hidden" name={campo} value={ctx.valores[campo]} />;
 }
+
+// Valor actual (sin formato) de un concepto, para componentes que reaccionan
+// a lo que se va escribiendo (ej. el semáforo de importación).
+export function useCostoSincronizado(campo: keyof Costos): number {
+  const ctx = useContext(CostosContext);
+  if (!ctx) throw new Error("useCostoSincronizado debe usarse dentro de CostosSyncProvider");
+  return Number(ctx.valores[campo].replace(/[^0-9.-]/g, "")) || 0;
+}

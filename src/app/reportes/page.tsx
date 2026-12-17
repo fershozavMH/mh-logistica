@@ -19,7 +19,11 @@ import { calcularTimelineEstatus } from "@/lib/ciclo";
 import { analisisMovimientoHoy } from "@/lib/analisis";
 import { createComment, updateComment, deleteComment, setComentarioVisibleCliente } from "@/lib/actions";
 import { esSoloLectura } from "@/lib/auth-server";
-import { getTiemposCotizacion, formatoDuracion, type TiemposCotizacion } from "@/lib/tiempos-cotizacion";
+import { getTiemposCotizacion, formatoDuracion, type TiemposCotizacion, type ResumenTiempos } from "@/lib/tiempos-cotizacion";
+import SubcategoriaSelect from "@/components/SubcategoriaSelect";
+import { getSubcategorias } from "@/lib/categorias-server";
+import { CATEGORIAS_ERP, etiquetaCategoria } from "@/lib/categorias";
+import { ETIQUETA_SEMAFORO, type ColorSemaforo } from "@/lib/semaforo";
 
 const MAX_COMENTARIOS_POR_UNIDAD = 3;
 
@@ -146,7 +150,7 @@ function CostoPromedio({
   ];
   return (
     <Card>
-      <CardHeader title="Costo promedio por unidad" subtitle="Promedio de las unidades entregadas este mes, por concepto" />
+      <CardHeader title="Costo promedio por unidad" subtitle="Promedio de las unidades entregadas en el periodo, por concepto" />
       <div className="p-5 grid grid-cols-2 sm:grid-cols-4 gap-4">
         {conceptos.map((c) => (
           <div key={c.label} className="rounded-lg border border-border p-3">
@@ -177,10 +181,10 @@ function CostosPorCategoria({
     <Card>
       <CardHeader
         title="Costo promedio por categoría de equipo"
-        subtitle="Flete USA, Importación, Flete México y Maniobra/Reparación promedio, de las unidades entregadas este mes"
+        subtitle="Flete USA, Importación, Flete México y Maniobra/Reparación promedio, de las unidades entregadas en el periodo"
       />
       {filas.length === 0 ? (
-        <EmptyState text="Sin unidades entregadas con categoría este mes." />
+        <EmptyState text="Sin unidades entregadas con categoría en el periodo." />
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -231,10 +235,10 @@ function TiempoPorCategoria({
     <Card>
       <CardHeader
         title="Tiempo de ciclo promedio por categoría de equipo"
-        subtitle="Cuánto tardaron en cruzar (compra → listo para entregar, sin contar Agencia), de las unidades entregadas este mes"
+        subtitle="Cuánto tardaron en cruzar (compra → listo para entregar, sin contar Agencia), de las unidades entregadas en el periodo"
       />
       {filas.length === 0 ? (
-        <EmptyState text="Sin unidades entregadas con categoría este mes." />
+        <EmptyState text="Sin unidades entregadas con categoría en el periodo." />
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -267,13 +271,21 @@ function TiempoPorCategoria({
   );
 }
 
-function TiempoParaCotizar({ t, periodo }: { t: TiemposCotizacion; periodo: string }) {
+function Duracion({ r }: { r: ResumenTiempos }) {
+  return (
+    <span className="text-ink-primary">
+      {formatoDuracion(r.promedioHoras)} <span className="text-xs text-ink-muted">({r.n})</span>
+    </span>
+  );
+}
+
+function TiempoParaCotizar({ t, periodo, filtro }: { t: TiemposCotizacion; periodo: string; filtro: string | null }) {
   const sinCategoria = t.porCategoria.length === 1 && t.porCategoria[0].categoria === "Sin categoría";
   return (
     <Card>
       <CardHeader
-        title="Tiempo para cotizar"
-        subtitle="Desde que Compras pide la estimación en el ERP hasta que Logística manda el primer estimado (las correcciones no cuentan)"
+        title={filtro ? `Tiempo para cotizar · ${filtro}` : "Tiempo para cotizar"}
+        subtitle="Desde que Compras o Ventas piden la estimación en el ERP hasta que Logística manda el primer estimado (las correcciones y las pruebas descartadas no cuentan)"
       />
       <div className="p-5 grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div>
@@ -295,18 +307,115 @@ function TiempoParaCotizar({ t, periodo }: { t: TiemposCotizacion; periodo: stri
           <p className="text-xs text-ink-muted">Promedio del año ({t.anio.n})</p>
         </div>
       </div>
+      <div className="border-t border-border grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-border">
+        {t.porOrigen.map((o) => (
+          <div key={o.origen} className="px-5 py-2.5 flex items-center justify-between text-sm">
+            <span className="text-ink-secondary">Pedidas por {o.origen}</span>
+            <Duracion r={o.resumen} />
+          </div>
+        ))}
+      </div>
       {t.porCategoria.length > 0 && !sinCategoria && (
-        <div className="border-t border-border">
-          <ul className="divide-y divide-border">
-            {t.porCategoria.map((c) => (
-              <li key={c.categoria} className="px-5 py-2 flex items-center justify-between text-sm">
-                <span className="text-ink-secondary">{c.categoria}</span>
-                <span className="text-ink-primary">
-                  {formatoDuracion(c.resumen.promedioHoras)} <span className="text-xs text-ink-muted">({c.resumen.n})</span>
+        <div className="border-t border-border divide-y divide-border">
+          {t.porCategoria.map((c) => (
+            <details key={c.categoria} className="group">
+              <summary className="px-5 py-2 flex cursor-pointer list-none items-center justify-between text-sm hover:bg-surface-muted [&::-webkit-details-marker]:hidden">
+                <span className="text-ink-secondary">
+                  <span className="inline-block w-4 text-ink-muted group-open:rotate-90 transition-transform">›</span>
+                  {etiquetaCategoria(c.categoria === "Sin categoría" ? null : c.categoria)}
                 </span>
-              </li>
-            ))}
-          </ul>
+                <Duracion r={c.resumen} />
+              </summary>
+              <ul className="bg-surface-muted/50">
+                {c.subcategorias.map((sc) => (
+                  <li key={sc.subcategoria} className="pl-11 pr-5 py-1.5 flex items-center justify-between text-xs">
+                    <span className="text-ink-secondary">{sc.subcategoria}</span>
+                    <Duracion r={sc.resumen} />
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ))}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+type FilaSemaforo = {
+  id: string;
+  folio: string;
+  fecha: Date;
+  unidad: string;
+  shipmentId: string | null;
+  categoria: string | null;
+  subcategoria: string | null;
+  color: string;
+  montoUSD: number | null;
+  rango: string | null;
+  justificacion: string | null;
+};
+
+const PUNTO: Record<string, string> = {
+  verde: "bg-green-500",
+  amarillo: "bg-yellow-400",
+  rojo: "bg-red-500",
+  "sin-referencia": "bg-gray-300",
+};
+
+function SemaforoImportacionCard({ filas }: { filas: FilaSemaforo[] }) {
+  const cuenta = (c: string) => filas.filter((f) => f.color === c).length;
+  const fueraDeRango = filas.filter((f) => f.color === "rojo" || f.color === "amarillo");
+  return (
+    <Card>
+      <CardHeader
+        title="Semáforo de importación"
+        subtitle="Órdenes de pago con Importación generadas en el periodo, según el rango de su categoría (ver Semáforo de importación)"
+      />
+      <div className="p-5 grid grid-cols-2 sm:grid-cols-4 gap-4">
+        {(["verde", "amarillo", "rojo", "sin-referencia"] as ColorSemaforo[]).map((c) => (
+          <div key={c}>
+            <p className="text-2xl font-semibold text-ink-primary flex items-center gap-2">
+              <span className={`inline-block h-3 w-3 rounded-full ${PUNTO[c]}`} />
+              {cuenta(c)}
+            </p>
+            <p className="text-xs text-ink-muted">{ETIQUETA_SEMAFORO[c]}</p>
+          </div>
+        ))}
+      </div>
+      {fueraDeRango.length > 0 && (
+        <div className="overflow-x-auto border-t border-border">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-ink-muted border-b border-border">
+                <th className="px-5 py-2.5 font-medium">Orden</th>
+                <th className="px-5 py-2.5 font-medium">Unidad</th>
+                <th className="px-5 py-2.5 font-medium">Categoría</th>
+                <th className="px-5 py-2.5 font-medium text-right">Importación USD</th>
+                <th className="px-5 py-2.5 font-medium">Justificación</th>
+              </tr>
+            </thead>
+            <tbody>
+              {fueraDeRango.map((f) => (
+                <tr key={f.id} className="border-b border-border last:border-0 align-top">
+                  <td className="px-5 py-2.5 whitespace-nowrap">
+                    <span className={`inline-block h-2.5 w-2.5 rounded-full mr-2 ${PUNTO[f.color] ?? "bg-gray-300"}`} />
+                    <Link href={`/orden-pago/${f.id}`} className="text-brand-blue-700 hover:underline">
+                      {f.folio}
+                    </Link>
+                    <p className="text-xs text-ink-muted">{formatFecha(f.fecha)}</p>
+                  </td>
+                  <td className="px-5 py-2.5">{f.unidad}</td>
+                  <td className="px-5 py-2.5 text-xs">
+                    {[etiquetaCategoria(f.categoria), f.subcategoria].filter(Boolean).join(" / ")}
+                    {f.rango && <p className="text-ink-muted">{f.rango}</p>}
+                  </td>
+                  <td className="px-5 py-2.5 text-right">{f.montoUSD != null ? formatMXN(f.montoUSD) : "—"}</td>
+                  <td className="px-5 py-2.5 text-xs text-ink-secondary">{f.justificacion ?? "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
     </Card>
@@ -454,9 +563,17 @@ function listaMeses(hoy: Date, cantidad = 18) {
 export default async function ReportesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ vista?: string; semana?: string; mes?: string; buscar?: string }>;
+  searchParams: Promise<{ vista?: string; semana?: string; mes?: string; anio?: string; buscar?: string; cat?: string; sub?: string }>;
 }) {
-  const { vista = "diario", semana, mes, buscar } = await searchParams;
+  const { vista = "diario", semana, mes, anio, buscar, cat, sub } = await searchParams;
+  // filtro por categoría / subcategoría del ERP (semanal, mensual y anual)
+  const filtro = {
+    categoria: cat && (CATEGORIAS_ERP as readonly string[]).includes(cat) ? cat : null,
+    subcategoria: sub?.trim() || null,
+  };
+  const textoFiltro = filtro.categoria || filtro.subcategoria
+    ? [filtro.categoria && etiquetaCategoria(filtro.categoria), filtro.subcategoria].filter(Boolean).join(" / ")
+    : null;
   const soloLectura = await esSoloLectura();
   const hoy = new Date();
 
@@ -472,18 +589,38 @@ export default async function ReportesPage({
   }
   const mesFin = endOfMonth(mesInicio);
 
-  const diario = await getReporteDiario(hoy);
-  const semanal = vista === "semanal" ? await getReporteRango(semanaInicio, semanaFin) : null;
-  const mensual = vista === "mensual" ? await getReporteRango(mesInicio, mesFin) : null;
+  const anioSel = anio && /^\d{4}$/.test(anio) ? Number(anio) : hoy.getUTCFullYear();
+  const anioInicio = new Date(Date.UTC(anioSel, 0, 1));
+  const anioFin = new Date(Date.UTC(anioSel, 11, 31, 23, 59, 59, 999));
 
+  const diario = await getReporteDiario(hoy);
+  const semanal = vista === "semanal" ? await getReporteRango(semanaInicio, semanaFin, filtro) : null;
+  const mensual = vista === "mensual" ? await getReporteRango(mesInicio, mesFin, filtro) : null;
+  const anual = vista === "anual" ? await getReporteRango(anioInicio, anioFin, filtro) : null;
+  // mensual y anual comparten las tarjetas de dirección (costos y tiempos por categoría…)
+  const largo = vista === "mensual" || vista === "anual";
+
+  const enPeriodo = vista === "semanal" || vista === "mensual" || vista === "anual";
   const tabs = [
-    { key: "diario", label: "Cierre diario" },
-    { key: "semanal", label: "Cierre semanal" },
-    { key: "mensual", label: "Cierre mensual" },
+    { key: "diario", label: "Cierre diario", href: "/reportes?vista=diario", activa: vista === "diario" },
+    { key: "periodo", label: "Cierre por periodo", href: "/reportes?vista=mensual", activa: enPeriodo },
+  ];
+  // conserva el filtro al cambiar de Semana / Mes / Año
+  const qsFiltro = `${filtro.categoria ? `&cat=${encodeURIComponent(filtro.categoria)}` : ""}${
+    filtro.subcategoria ? `&sub=${encodeURIComponent(filtro.subcategoria)}` : ""
+  }`;
+  const periodos = [
+    { key: "semanal", label: "Semana" },
+    { key: "mensual", label: "Mes" },
+    { key: "anual", label: "Año" },
   ];
 
-  const activo = vista === "semanal" ? semanal : vista === "mensual" ? mensual : null;
-  const tiemposCotizacion = activo ? await getTiemposCotizacion(activo.from, activo.to) : null;
+  const activo = vista === "semanal" ? semanal : vista === "mensual" ? mensual : vista === "anual" ? anual : null;
+  const [tiemposCotizacion, subcategorias] = await Promise.all([
+    activo ? getTiemposCotizacion(activo.from, activo.to, filtro) : null,
+    enPeriodo ? getSubcategorias() : [],
+  ]);
+  const textoPeriodo = vista === "anual" ? "del año" : vista === "mensual" ? "del mes" : "de la semana";
 
   return (
     <>
@@ -494,9 +631,9 @@ export default async function ReportesPage({
             {tabs.map((t) => (
               <Link
                 key={t.key}
-                href={`/reportes?vista=${t.key}`}
+                href={t.href}
                 className={`rounded-lg px-4 py-2 text-sm font-medium border ${
-                  vista === t.key ? "bg-brand-navy text-white border-brand-navy" : "border-border text-ink-secondary hover:bg-surface-muted"
+                  t.activa ? "bg-brand-navy text-white border-brand-navy" : "border-border text-ink-secondary hover:bg-surface-muted"
                 }`}
               >
                 {t.label}
@@ -515,9 +652,69 @@ export default async function ReportesPage({
           </div>
         </div>
 
+        {enPeriodo && (
+          <div className="no-print flex items-center gap-3 flex-wrap">
+            <div className="inline-flex rounded-lg border border-border p-0.5 bg-surface-muted" role="tablist" aria-label="Periodo">
+              {periodos.map((p) => (
+                <Link
+                  key={p.key}
+                  href={`/reportes?vista=${p.key}${qsFiltro}`}
+                  aria-selected={vista === p.key}
+                  className={`rounded-md px-4 py-1.5 text-sm font-medium ${
+                    vista === p.key ? "bg-white text-ink-primary shadow-sm" : "text-ink-secondary hover:text-ink-primary"
+                  }`}
+                >
+                  {p.label}
+                </Link>
+              ))}
+            </div>
+            <form className="flex items-center gap-2 flex-wrap">
+              <input type="hidden" name="vista" value={vista} />
+              {vista === "semanal" && semana && <input type="hidden" name="semana" value={semana} />}
+              {vista === "mensual" && mes && <input type="hidden" name="mes" value={mes} />}
+              {vista === "anual" && <input type="hidden" name="anio" value={String(anioSel)} />}
+              <select name="cat" defaultValue={filtro.categoria ?? ""} className="rounded-lg border border-border px-3 py-2 text-sm" aria-label="Categoría">
+                <option value="">Todas las categorías</option>
+                {CATEGORIAS_ERP.map((c) => (
+                  <option key={c} value={c}>
+                    {etiquetaCategoria(c)}
+                  </option>
+                ))}
+              </select>
+              <SubcategoriaSelect name="sub" subcategorias={subcategorias} valor={filtro.subcategoria} vacio="Todas las subcategorías" />
+              <SubmitButton className="rounded-lg border border-border px-3 py-2 text-sm hover:bg-surface-muted">Filtrar</SubmitButton>
+              {textoFiltro && (
+                <Link href={`/reportes?vista=${vista}`} className="text-xs text-brand-blue-700 hover:underline">
+                  Quitar filtro ({textoFiltro})
+                </Link>
+              )}
+            </form>
+          </div>
+        )}
+
+        {vista === "anual" && (
+          <form className="no-print flex items-center gap-2 flex-wrap">
+            <input type="hidden" name="vista" value="anual" />
+            {filtro.categoria && <input type="hidden" name="cat" value={filtro.categoria} />}
+            {filtro.subcategoria && <input type="hidden" name="sub" value={filtro.subcategoria} />}
+            <select name="anio" defaultValue={String(anioSel)} className="rounded-lg border border-border px-3 py-2 text-sm">
+              {[0, 1, 2].map((i) => (
+                <option key={i} value={String(hoy.getUTCFullYear() - i)}>
+                  {hoy.getUTCFullYear() - i}
+                </option>
+              ))}
+            </select>
+            <SubmitButton className="rounded-lg bg-brand-navy text-white text-sm font-medium px-4 py-2 hover:opacity-90">
+              Ver
+            </SubmitButton>
+          </form>
+        )}
+
         {vista === "semanal" && (
           <form className="no-print flex items-center gap-2 flex-wrap">
             <input type="hidden" name="vista" value="semanal" />
+            {filtro.categoria && <input type="hidden" name="cat" value={filtro.categoria} />}
+            {filtro.subcategoria && <input type="hidden" name="sub" value={filtro.subcategoria} />}
             <select
               name="semana"
               defaultValue={semanaInicio.toISOString().slice(0, 10)}
@@ -538,6 +735,8 @@ export default async function ReportesPage({
         {vista === "mensual" && (
           <form className="no-print flex items-center gap-2 flex-wrap">
             <input type="hidden" name="vista" value="mensual" />
+            {filtro.categoria && <input type="hidden" name="cat" value={filtro.categoria} />}
+            {filtro.subcategoria && <input type="hidden" name="sub" value={filtro.subcategoria} />}
             <select
               name="mes"
               defaultValue={`${mesInicio.getUTCFullYear()}-${String(mesInicio.getUTCMonth() + 1).padStart(2, "0")}`}
@@ -625,7 +824,26 @@ export default async function ReportesPage({
               <CardHeader
                 title="Equipos en operación"
                 subtitle={`${diario.unidadesEnOperacion.length} unidad${diario.unidadesEnOperacion.length === 1 ? "" : "es"} activas, de la más reciente a la más antigua`}
-                action={<Buscador />}
+                action={
+                  <div className="flex items-center gap-2 flex-wrap justify-end">
+                    {/* Vista de solo lectura para Ventas (pide sesión; a Ventas se le da usuario de Solo lectura) */}
+                    <Link
+                      href="/publico/operacion"
+                      target="_blank"
+                      className="no-print rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-muted"
+                    >
+                      Vista para Ventas
+                    </Link>
+                    <Link
+                      href="/publico/operacion?pdf=1"
+                      target="_blank"
+                      className="no-print rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-muted"
+                    >
+                      PDF para el grupo
+                    </Link>
+                    <Buscador />
+                  </div>
+                }
               />
               {(() => {
                 const unidadesFiltradas = buscar
@@ -812,24 +1030,26 @@ export default async function ReportesPage({
 
             <CostosPorConcepto costos={activo.costosPorConcepto} fuente={activo.costosPorConceptoFuente} />
 
-            {tiemposCotizacion && <TiempoParaCotizar t={tiemposCotizacion} periodo={vista === "mensual" ? "del mes" : "de la semana"} />}
+            {tiemposCotizacion && <TiempoParaCotizar t={tiemposCotizacion} periodo={textoPeriodo} filtro={textoFiltro} />}
 
-            {vista === "mensual" && <CostoPromedio costos={activo.costoPromedioPorConcepto} />}
-            {vista === "mensual" && <CostosPorCategoria filas={activo.costosPorCategoria} />}
-            {vista === "mensual" && <TiempoPorCategoria filas={activo.tiempoPorCategoria} />}
+            <SemaforoImportacionCard filas={activo.semaforo} />
+
+            {largo && <CostoPromedio costos={activo.costoPromedioPorConcepto} />}
+            {largo && <CostosPorCategoria filas={activo.costosPorCategoria} />}
+            {largo && <TiempoPorCategoria filas={activo.tiempoPorCategoria} />}
 
             <AnalisisDeCiclo
               cicloPromedioDias={activo.cicloPromedioDias}
               diasEnAgenciaPromedio={activo.diasEnAgenciaPromedio}
               etapasPromedio={activo.etapasPromedio}
-              mostrarEtapas={vista !== "mensual"}
+              mostrarEtapas={!largo}
             />
 
-            {vista === "mensual" && (
+            {largo && (
               <IndiceComplejidadCard
                 resumen={activo.indiceComplejidad.resumen}
                 porCategoria={activo.indiceComplejidad.porCategoria}
-                subtitle="1 = corto y simple · 2 = trayecto largo (>1500 millas) · 3 = necesita cama baja — de las unidades entregadas este mes"
+                subtitle="1 = corto y simple · 2 = trayecto largo (>1500 millas) · 3 = necesita cama baja — de las unidades entregadas en el periodo"
               />
             )}
 
@@ -838,11 +1058,11 @@ export default async function ReportesPage({
               proveedoresAgenteAduanal={activo.proveedoresAgenteAduanal}
             />
 
-            {vista === "mensual" && (
+            {largo && (
               <TiempoPorEtapaCard
                 data={activo.etapasPromedio}
-                subtitle="Dónde se detuvieron más los procesos — solo de los equipos que se entregaron este mes"
-                emptyText="Sin unidades entregadas este mes con historial de etapas para calcular esto."
+                subtitle="Dónde se detuvieron más los procesos — solo de los equipos que se entregaron en el periodo"
+                emptyText="Sin unidades entregadas en el periodo con historial de etapas para calcular esto."
               />
             )}
 

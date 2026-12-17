@@ -17,6 +17,7 @@ export const solicitudVentaSchema = objeto({
   equipo: objeto({
     nombre: textoCorto(300),
     categoria: textoCorto(100),
+    subcategoria: textoCorto(140),
     fotoUrl: foto,
     ciudad: textoCorto(150),
     territorio: textoCorto(150),

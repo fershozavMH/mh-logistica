@@ -17,6 +17,11 @@ import DocumentosEmbarque from "@/components/DocumentosEmbarque";
 import EstatusTimeline from "@/components/EstatusTimeline";
 import HistorialEstatusEditable from "@/components/HistorialEstatusEditable";
 import CategoriaTipoSelect from "@/components/CategoriaTipoSelect";
+import SubcategoriaSelect from "@/components/SubcategoriaSelect";
+import SemaforoImportacion from "@/components/SemaforoImportacion";
+import { getSubcategorias, clasificarCon, getRangos } from "@/lib/categorias-server";
+import { etiquetaCategoria } from "@/lib/categorias";
+import { buscarRango } from "@/lib/semaforo";
 import { getShipment, getProveedores } from "@/lib/queries";
 import { esSoloLectura } from "@/lib/auth-server";
 import { sincronizarProveedores, getOpcionesProveedores, getEstadoProveedores } from "@/lib/erp";
@@ -55,6 +60,15 @@ export default async function EmbarqueDetallePage({ params }: { params: Promise<
   const [opcionesProveedores, estadoProveedores] = soloLectura
     ? [[], null]
     : await Promise.all([getOpcionesProveedores(), getEstadoProveedores()]);
+  const [subcategorias, clase, rangos] = await Promise.all([
+    getSubcategorias(),
+    clasificarCon({ categoria: shipment.categoria, subcategoria: shipment.subcategoria }),
+    getRangos(),
+  ]);
+  const rangoImportacion = buscarRango(rangos, clase.categoria, clase.subcategoria);
+  const textoClasificacion = clase.categoria
+    ? [etiquetaCategoria(clase.categoria), clase.subcategoria].filter(Boolean).join(" / ")
+    : "Sin categoría del ERP";
   const ultimaSyncProveedores =
     estadoProveedores && estadoProveedores.ultimaVez.getTime() > 0
       ? estadoProveedores.ultimaVez.toLocaleString("es-MX", { timeZone: "America/Hermosillo", dateStyle: "short", timeStyle: "short" })
@@ -208,6 +222,7 @@ export default async function EmbarqueDetallePage({ params }: { params: Promise<
                   ["Cliente", shipment.cliente],
                   ["Serie", shipment.serie],
                   ["Categoría", shipment.categoria],
+                  ["Categoría ERP", clase.categoria ? textoClasificacion : null],
                   ["Tipo de unidad", shipment.tipoUnidad === "CAMION" ? "Camión" : shipment.tipoUnidad === "AMARILLO" ? "Amarilla (maquinaria)" : null],
                   ["Vendedor", shipment.vendedor],
                   ["Origen", shipment.origenCiudad],
@@ -258,6 +273,11 @@ export default async function EmbarqueDetallePage({ params }: { params: Promise<
                 <input name="serie" defaultValue={shipment.serie} className="rounded-lg border border-border px-3 py-2 text-sm" />
               </label>
               <CategoriaTipoSelect tipoUnidadDefault={shipment.tipoUnidad} categoriaDefault={shipment.categoria} />
+              <label className="flex flex-col gap-1 text-sm">
+                <span className="text-ink-secondary">Subcategoría (catálogo del ERP)</span>
+                <SubcategoriaSelect subcategorias={subcategorias} valor={shipment.subcategoria} />
+                <span className="text-xs text-ink-muted">Para reportes y el semáforo de importación · {textoClasificacion}</span>
+              </label>
               <label className="flex flex-col gap-1 text-sm">
                 <span className="text-ink-secondary">Vendedor</span>
                 <SelectOrNew
@@ -625,6 +645,7 @@ export default async function EmbarqueDetallePage({ params }: { params: Promise<
                       </label>
                     ))}
                   </div>
+                  <SemaforoImportacion rango={rangoImportacion} clasificacion={textoClasificacion} />
                   <UserSelect name="generadaPor" label="Solicitada por" />
 
                   <label className="flex flex-col gap-1 text-sm">

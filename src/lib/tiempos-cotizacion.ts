@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/prisma";
+import { clasificar, pasaFiltro, SIN_CATEGORIA } from "@/lib/categorias";
 
 // Tiempo de respuesta de Logística a las solicitudes de estimación del ERP:
 // desde que Compras/Ventas la pide (o la vuelve a pedir) hasta que Logística
@@ -14,7 +14,54 @@ export interface ResumenTiempos {
 export interface TiemposCotizacion {
   periodo: ResumenTiempos;
   anio: ResumenTiempos;
-  porCategoria: { categoria: string; resumen: ResumenTiempos }[];
+  // Compras (estimación antes de comprar) y Ventas (flete al cliente)
+  porOrigen: { origen: string; resumen: ResumenTiempos }[];
+  // categoría del ERP → sus subcategorías
+  porCategoria: { categoria: string; resumen: ResumenTiempos; subcategorias: { subcategoria: string; resumen: ResumenTiempos }[] }[];
+}
+
+export interface Ciclo {
+  horas: number;
+  origen: string;
+  categoria: string | null; // ya clasificada con el catálogo del ERP
+  subcategoria: string | null;
+}
+
+// Agrupa las vueltas ya filtradas del periodo (puro, para poder probarlo).
+export function agruparTiempos(delPeriodo: Ciclo[], delAnio: Ciclo[]): TiemposCotizacion {
+  const porOrigen = ["Compras", "Ventas"].map((origen) => ({
+    origen,
+    resumen: resumir(delPeriodo.filter((c) => c.origen === origen).map((c) => c.horas)),
+  }));
+
+  const grupos = new Map<string, Ciclo[]>();
+  for (const c of delPeriodo) {
+    const k = c.categoria ?? SIN_CATEGORIA;
+    grupos.set(k, [...(grupos.get(k) ?? []), c]);
+  }
+  const porCategoria = [...grupos.entries()]
+    .map(([categoria, ciclos]) => {
+      const subs = new Map<string, number[]>();
+      for (const c of ciclos) {
+        const k = c.subcategoria ?? "Sin subcategoría";
+        subs.set(k, [...(subs.get(k) ?? []), c.horas]);
+      }
+      return {
+        categoria,
+        resumen: resumir(ciclos.map((c) => c.horas)),
+        subcategorias: [...subs.entries()]
+          .map(([subcategoria, horas]) => ({ subcategoria, resumen: resumir(horas) }))
+          .sort((a, b) => b.resumen.n - a.resumen.n),
+      };
+    })
+    .sort((a, b) => b.resumen.n - a.resumen.n);
+
+  return {
+    periodo: resumir(delPeriodo.map((c) => c.horas)),
+    anio: resumir(delAnio.map((c) => c.horas)),
+    porOrigen,
+    porCategoria,
+  };
 }
 
 export function resumir(horas: number[]): ResumenTiempos {
@@ -35,25 +82,25 @@ export function formatoDuracion(horas: number | null): string {
   return `${(horas / 24).toFixed(1)} días`;
 }
 
-export async function getTiemposCotizacion(from: Date, to: Date): Promise<TiemposCotizacion> {
+export async function getTiemposCotizacion(
+  from: Date,
+  to: Date,
+  filtro: { categoria?: string | null; subcategoria?: string | null } = {}
+): Promise<TiemposCotizacion> {
+  const { prisma } = await import("@/lib/prisma");
+  const { getCatalogo } = await import("@/lib/categorias-server");
   const inicioAnio = new Date(Date.UTC(to.getUTCFullYear(), 0, 1));
-  const ciclosAnio = await prisma.estimacionCiclo.findMany({
-    where: { cotizadaAt: { gte: inicioAnio, lte: to } },
-    select: { horas: true, categoria: true, cotizadaAt: true },
-  });
-  const delPeriodo = ciclosAnio.filter((c) => c.cotizadaAt >= from && c.cotizadaAt <= to);
-
-  const grupos = new Map<string, number[]>();
-  for (const c of delPeriodo) {
-    const k = c.categoria?.trim() || "Sin categoría";
-    grupos.set(k, [...(grupos.get(k) ?? []), c.horas]);
-  }
-
-  return {
-    periodo: resumir(delPeriodo.map((c) => c.horas)),
-    anio: resumir(ciclosAnio.map((c) => c.horas)),
-    porCategoria: [...grupos.entries()]
-      .map(([categoria, horas]) => ({ categoria, resumen: resumir(horas) }))
-      .sort((a, b) => b.resumen.n - a.resumen.n),
-  };
+  const [filas, catalogo] = await Promise.all([
+    prisma.estimacionCiclo.findMany({
+      where: { cotizadaAt: { gte: inicioAnio < from ? inicioAnio : from, lte: to }, descartado: false },
+      select: { horas: true, origen: true, categoria: true, subcategoria: true, cotizadaAt: true },
+    }),
+    getCatalogo(),
+  ]);
+  const ciclos = filas
+    .map((f) => ({ ...f, ...clasificar(f, catalogo) }))
+    .filter((c) => pasaFiltro(c, filtro));
+  const delPeriodo = ciclos.filter((c) => c.cotizadaAt >= from && c.cotizadaAt <= to);
+  const delAnio = ciclos.filter((c) => c.cotizadaAt >= inicioAnio);
+  return agruparTiempos(delPeriodo, delAnio);
 }

@@ -886,8 +886,14 @@ export async function getReporteDiario(fecha: Date = new Date()) {
   };
 }
 
-export async function getReporteRango(from: Date, to: Date) {
+export async function getReporteRango(
+  from: Date,
+  to: Date,
+  filtro: { categoria?: string | null; subcategoria?: string | null } = {}
+) {
   const { calcularDuracionPorEtapaUnica } = await import("@/lib/ciclo");
+  const { getCatalogo } = await import("@/lib/categorias-server");
+  const { clasificar, pasaFiltro, etiquetaCategoria } = await import("@/lib/categorias");
 
   const [eventos, ordenes, entregas] = await Promise.all([
     prisma.statusEvent.findMany({
@@ -985,9 +991,39 @@ export async function getReporteRango(from: Date, to: Date) {
   // en Analítica (todo el histórico), pero acotado a las unidades entregadas
   // de este periodo — pedido por Jaime para el reporte mensual que va a
   // dirección.
-  const costosPorCategoria = costosPromedioPorCategoriaDe(entregas);
+  //
+  // Desde el 16-dic-2026 se agrupa con las categorías del ERP (Grúas,
+  // Concreto...). Con filtro de categoría se desglosa por subcategoría.
+  const catalogo = await getCatalogo();
+  const entregasERP = entregas
+    .map((s) => ({ s, c: clasificar(s, catalogo) }))
+    .filter(({ c }) => pasaFiltro(c, filtro))
+    .map(({ s, c }) => ({
+      ...s,
+      categoria: filtro.categoria ? c.subcategoria ?? "Sin subcategoría" : etiquetaCategoria(c.categoria),
+    }));
+  const costosPorCategoria = costosPromedioPorCategoriaDe(entregasERP);
   const indiceComplejidadResumen = indiceComplejidadDe(entregas);
-  const tiempoPorCategoria = await tiempoCicloPromedioPorCategoriaDe(entregas);
+  const tiempoPorCategoria = await tiempoCicloPromedioPorCategoriaDe(entregasERP);
+
+  // Semáforo de importación de las órdenes del periodo
+  const semaforo = ordenes
+    .filter((o) => o.semaforoImportacion && o.estatusPago !== "Cancelada")
+    .map((o) => ({ o, c: clasificar(o.shipment ?? {}, catalogo) }))
+    .filter(({ c }) => pasaFiltro(c, filtro))
+    .map(({ o, c }) => ({
+      id: o.id,
+      folio: o.folio,
+      fecha: o.fechaGenerada,
+      unidad: o.shipment ? `${o.shipment.folio} · ${o.shipment.equipoDescripcion}` : "—",
+      shipmentId: o.shipmentId,
+      categoria: c.categoria,
+      subcategoria: c.subcategoria,
+      color: o.semaforoImportacion!,
+      montoUSD: o.semaforoMontoUSD,
+      rango: o.semaforoRango,
+      justificacion: o.justificacionSemaforo,
+    }));
 
   return {
     from,
@@ -1008,5 +1044,6 @@ export async function getReporteRango(from: Date, to: Date) {
     costosPorCategoria,
     indiceComplejidad: indiceComplejidadResumen,
     tiempoPorCategoria,
+    semaforo,
   };
 }

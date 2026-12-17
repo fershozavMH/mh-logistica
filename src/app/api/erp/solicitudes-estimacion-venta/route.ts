@@ -19,6 +19,7 @@ import { codigoEquipo } from "@/lib/erp-equipo";
 //   "equipo": {
 //     "nombre": "...",                               // obligatorio
 //     "categoria": "<custom_categoria_equipo>",
+//     "subcategoria": "<MH Sub Categoria Equipo>",
 //     "fotoUrl": "data:image/jpeg;base64,...",      // o link http(s)
 //     "ciudad": "...", "territorio": "...", "ciudadImportacion": "..."
 //   },
@@ -75,6 +76,7 @@ export async function POST(req: NextRequest) {
       equipoCodigo: /EQUI-\d+/i.test(erpEquipoId) ? codigoEquipo(erpEquipoId) : null,
       equipoNombre: equipo!.nombre!,
       categoria: equipo?.categoria,
+      subcategoria: equipo?.subcategoria,
       ciudad: equipo?.ciudad,
       territorio: equipo?.territorio,
       ciudadImportacion: equipo?.ciudadImportacion,
@@ -96,6 +98,8 @@ export async function POST(req: NextRequest) {
           data: {
             ...campos,
             estatus: "Pendiente",
+            descartadaAt: null,
+            descartadaPor: null,
             ...(existente.estatus !== "Pendiente" ? { solicitadaAt: new Date() } : {}),
           },
         })
