@@ -177,7 +177,9 @@ export default async function SeccionVentas({
                     {s.estimarFleteMX && (
                       <>
                         {" "}· Flete MX {dinero(s.costoFleteMX, mx)} / {dinero(s.precioFleteMX, mx)}
-                        {mx === "MXN" && s.tipoCambio ? ` (TC ${s.tipoCambio})` : ""}
+                        {mx === "MXN" && s.tipoCambio
+                          ? ` (TC ${s.tipoCambio} → al ERP ${dinero(s.costoFleteMX != null ? Math.round((s.costoFleteMX / s.tipoCambio) * 100) / 100 : null, "USD")} / ${dinero(s.precioFleteMX != null ? Math.round((s.precioFleteMX / s.tipoCambio) * 100) / 100 : null, "USD")})`
+                          : ""}
                       </>
                     )}{" "}
                     <span>(costo / precio sugerido)</span>

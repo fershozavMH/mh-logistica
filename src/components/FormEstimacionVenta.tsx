@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import SubmitButton from "@/components/SubmitButton";
+import { textoEnvioMX } from "@/components/FormEstimacion";
 
 // Formulario de "Por cotizar → Ventas": por concepto (flete USA, importación,
 // flete MX) Logística captura el COSTO real esperado y un PRECIO sugerido para
@@ -49,10 +51,36 @@ export default function FormEstimacionVenta({
   accion: (formData: FormData) => Promise<void>;
 }) {
   const conceptos = CONCEPTOS.filter((c) => estimarFleteMX || c.clave !== "FleteMX");
+  // Lo que realmente llega al ERP por el flete MX (siempre en USD)
+  const avisos = (costo: string, precio: string, moneda: "USD" | "MXN", tc: string) =>
+    estimarFleteMX
+      ? [textoEnvioMX(costo, moneda, tc)?.replace("Flete MX", "Costo flete MX"), textoEnvioMX(precio, moneda, tc)?.replace("Flete MX", "Precio flete MX")].filter(
+          (t): t is string => !!t
+        )
+      : [];
+  const [avisoMX, setAvisoMX] = useState<string[]>(() =>
+    avisos(
+      valores.costoFleteMX != null ? String(valores.costoFleteMX) : "",
+      valores.precioFleteMX != null ? String(valores.precioFleteMX) : "",
+      monedaMX === "USD" ? "USD" : "MXN",
+      tipoCambio != null ? String(tipoCambio) : ""
+    )
+  );
   return (
     <form
       action={accion}
       className="space-y-3"
+      onChange={(e) => {
+        const fd = new FormData(e.currentTarget);
+        setAvisoMX(
+          avisos(
+            String(fd.get("costoFleteMX") ?? ""),
+            String(fd.get("precioFleteMX") ?? ""),
+            fd.get("fleteMXMoneda") === "USD" ? "USD" : "MXN",
+            String(fd.get("tipoCambio") ?? "")
+          )
+        );
+      }}
       onSubmit={(e) => {
         const fd = new FormData(e.currentTarget);
         const enPesos = fd.get("fleteMXMoneda") !== "USD";
@@ -78,7 +106,12 @@ export default function FormEstimacionVenta({
           }
           const aUSD = (n: number) => (moneda === "MXN" ? n / tc : n);
           if (aUSD(costo) > MONTO_ALTO_USD || aUSD(precio) > MONTO_ALTO_USD) alto = true;
-          lineas.push(`${c.label}: costo ${fmt(costo, moneda)} · precio sugerido ${fmt(precio, moneda)}`);
+          lineas.push(
+            `${c.label}: costo ${fmt(costo, moneda)} · precio sugerido ${fmt(precio, moneda)}` +
+              (moneda === "MXN" && (costo || precio)
+                ? ` → al ERP en dólares: costo ${fmt(Math.round(aUSD(costo) * 100) / 100, "USD")} · precio ${fmt(Math.round(aUSD(precio) * 100) / 100, "USD")}`
+                : "")
+          );
         }
         if (!alguno) {
           e.preventDefault();
@@ -162,6 +195,11 @@ export default function FormEstimacionVenta({
           {estimada ? "Guardar corrección y enviar" : "Actualizar y enviar"}
         </SubmitButton>
       </div>
+      {avisoMX.map((t) => (
+        <p key={t} className="text-xs text-ink-muted">
+          {t}
+        </p>
+      ))}
     </form>
   );
 }

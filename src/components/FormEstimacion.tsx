@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import SubmitButton from "@/components/SubmitButton";
 
 // Formulario de "Por cotizar": captura flete USA, importación y flete MX
@@ -31,6 +32,16 @@ function leerTipoCambio(v: FormDataEntryValue | null): number | null {
   return Number.isFinite(n) && n >= 5 && n <= 50 ? n : null;
 }
 
+// Texto "Flete MX al ERP: ..." con la conversión a USD; null si no aplica.
+export function textoEnvioMX(monto: string, moneda: "USD" | "MXN", tipoCambio: string): string | null {
+  const mx = leerMonto(monto);
+  if (!mx) return null;
+  if (moneda === "USD") return `Flete MX al ERP: ${usd(mx)} (capturado en dólares).`;
+  const tc = leerTipoCambio(tipoCambio);
+  if (tc === null) return `Flete MX en pesos: captura el tipo de cambio; al ERP se manda en dólares.`;
+  return `Flete MX al ERP: ${mxn(mx)} ÷ ${tc} = ${usd(Math.round((mx / tc) * 100) / 100)} (el ERP recibe dólares). Si el monto ya es en dólares, cambia la moneda a USD.`;
+}
+
 const claseInput = "rounded-lg border border-border px-3 py-2 text-sm";
 
 export default function FormEstimacion({
@@ -54,10 +65,25 @@ export default function FormEstimacion({
   estimada: boolean;
   accion: (formData: FormData) => Promise<void>;
 }) {
+  // Lo que realmente llega al ERP por el flete MX (siempre en USD), para que
+  // no sorprenda ver p. ej. 141 en el ERP después de capturar 2,850 pesos.
+  const [avisoMX, setAvisoMX] = useState<string | null>(() =>
+    textoEnvioMX(fleteMX != null ? String(fleteMX) : "", monedaMX === "USD" ? "USD" : "MXN", tipoCambio != null ? String(tipoCambio) : "")
+  );
   return (
     <form
       action={accion}
       className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 items-end"
+      onChange={(e) => {
+        const fd = new FormData(e.currentTarget);
+        setAvisoMX(
+          textoEnvioMX(
+            String(fd.get("estFleteMX") ?? ""),
+            fd.get("estFleteMXMoneda") === "USD" ? "USD" : "MXN",
+            String(fd.get("estTipoCambio") ?? "")
+          )
+        );
+      }}
       onSubmit={(e) => {
         const fd = new FormData(e.currentTarget);
         const flete = leerMonto(fd.get("estFleteUSA"));
@@ -88,7 +114,7 @@ export default function FormEstimacion({
           `Flete USA: ${usd(flete)}`,
           `Importación: ${usd(imp)}${imp === 0 ? " (se manda como 0)" : ""}`,
           mx > 0
-            ? `Flete MX: ${enPesos ? `${mxn(mx)} ÷ ${tc} = ${usd(mxUSD)}` : usd(mx)}`
+            ? `Flete MX: ${enPesos ? `${mxn(mx)} ÷ ${tc} = ${usd(mxUSD)} (al ERP se manda ${usd(mxUSD)})` : usd(mx)}`
             : "Flete MX: sin capturar",
           `Total: ${usd(flete + imp + mxUSD)}`,
           ...(alto ? ["", `⚠ Un monto pasa de ${usd(MONTO_ALTO_USD)}. Revisa que no tenga dígitos de más.`] : []),
@@ -152,6 +178,7 @@ export default function FormEstimacion({
           className={claseInput}
         />
       </label>
+      {avisoMX && <p className="col-span-full text-xs text-ink-muted">{avisoMX}</p>}
       <SubmitButton
         pendingText="Enviando al ERP…"
         className="rounded-lg bg-brand-orange-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-orange-600"
