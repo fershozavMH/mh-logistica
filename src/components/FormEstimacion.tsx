@@ -3,8 +3,8 @@
 import SubmitButton from "@/components/SubmitButton";
 
 // Formulario de "Por cotizar": captura flete USA, importación y flete MX
-// estimados y los manda al ERP (log_estimacion). El flete MX se puede
-// capturar en pesos (con el tipo de cambio del día) o en dólares. Antes de enviar:
+// estimados y los manda al ERP (log_estimacion). Todo se captura y se manda en
+// dólares, flete MX incluido (sin conversión de pesos). Antes de enviar:
 //   - valida que los montos sean números válidos y que haya al menos uno
 //   - pide confirmación mostrando lo que se va a mandar (con advertencia si
 //     un monto parece demasiado alto, p. ej. por escribir encima de otro)
@@ -22,15 +22,6 @@ function leerMonto(v: FormDataEntryValue | null): number | null {
 const usd = (n: number) =>
   n.toLocaleString("es-MX", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
 
-const mxn = (n: number) =>
-  n.toLocaleString("es-MX", { style: "currency", currency: "MXN", minimumFractionDigits: 2 });
-
-function leerTipoCambio(v: FormDataEntryValue | null): number | null {
-  if (typeof v !== "string" || v.trim() === "") return null;
-  const n = Number(v.replace(/[$,\s]/g, ""));
-  return Number.isFinite(n) && n >= 5 && n <= 50 ? n : null;
-}
-
 const claseInput = "rounded-lg border border-border px-3 py-2 text-sm";
 
 export default function FormEstimacion({
@@ -39,8 +30,6 @@ export default function FormEstimacion({
   fleteUSA,
   importacion,
   fleteMX,
-  monedaMX,
-  tipoCambio,
   estimada,
   accion,
 }: {
@@ -49,21 +38,18 @@ export default function FormEstimacion({
   fleteUSA: number | null;
   importacion: number | null;
   fleteMX: number | null;
-  monedaMX: string | null;
-  tipoCambio: number | null;
   estimada: boolean;
   accion: (formData: FormData) => Promise<void>;
 }) {
   return (
     <form
       action={accion}
-      className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 items-end"
+      className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 items-end"
       onSubmit={(e) => {
         const fd = new FormData(e.currentTarget);
         const flete = leerMonto(fd.get("estFleteUSA"));
         const imp = leerMonto(fd.get("estImportacion"));
         const mx = leerMonto(fd.get("estFleteMX"));
-        const enPesos = fd.get("estFleteMXMoneda") !== "USD";
         if (flete === null || imp === null || mx === null) {
           e.preventDefault();
           window.alert("Revisa los montos: solo números, con hasta 2 decimales (ej. 6500 o 6,500.00).");
@@ -74,23 +60,14 @@ export default function FormEstimacion({
           window.alert("Captura al menos un monto: flete USA, importación o flete MX.");
           return;
         }
-        const tc = leerTipoCambio(fd.get("estTipoCambio"));
-        if (mx > 0 && enPesos && tc === null) {
-          e.preventDefault();
-          window.alert("Captura el tipo de cambio del día (pesos por dólar, ej. 18.25) para el flete MX en pesos.");
-          return;
-        }
-        const mxUSD = mx === 0 ? 0 : enPesos ? Math.round((mx / tc!) * 100) / 100 : mx;
-        const alto = flete > MONTO_ALTO_USD || imp > MONTO_ALTO_USD || mxUSD > MONTO_ALTO_USD;
+        const alto = flete > MONTO_ALTO_USD || imp > MONTO_ALTO_USD || mx > MONTO_ALTO_USD;
         const mensaje = [
           `${estimada ? "Corregir y reenviar" : "Enviar"} al ERP el estimado de ${equipo}:`,
           "",
           `Flete USA: ${usd(flete)}`,
           `Importación: ${usd(imp)}${imp === 0 ? " (se manda como 0)" : ""}`,
-          mx > 0
-            ? `Flete MX: ${enPesos ? `${mxn(mx)} ÷ ${tc} = ${usd(mxUSD)}` : usd(mx)}`
-            : "Flete MX: sin capturar",
-          `Total: ${usd(flete + imp + mxUSD)}`,
+          mx > 0 ? `Flete MX: ${usd(mx)}` : "Flete MX: sin capturar",
+          `Total: ${usd(flete + imp + mx)}`,
           ...(alto ? ["", `⚠ Un monto pasa de ${usd(MONTO_ALTO_USD)}. Revisa que no tenga dígitos de más.`] : []),
         ].join("\n");
         if (!window.confirm(mensaje)) e.preventDefault();
@@ -122,32 +99,13 @@ export default function FormEstimacion({
         />
       </label>
       <label className="flex flex-col gap-1 text-sm">
-        <span className="text-ink-secondary">Flete MX</span>
+        <span className="text-ink-secondary">Flete MX (USD)</span>
         <input
           type="text"
           inputMode="decimal"
           name="estFleteMX"
           defaultValue={fleteMX ?? ""}
           placeholder="0.00"
-          onFocus={(e) => e.currentTarget.select()}
-          className={claseInput}
-        />
-      </label>
-      <label className="flex flex-col gap-1 text-sm">
-        <span className="text-ink-secondary">Moneda flete MX</span>
-        <select name="estFleteMXMoneda" defaultValue={monedaMX === "USD" ? "USD" : "MXN"} className={claseInput}>
-          <option value="MXN">Pesos (MXN)</option>
-          <option value="USD">Dólares (USD)</option>
-        </select>
-      </label>
-      <label className="flex flex-col gap-1 text-sm">
-        <span className="text-ink-secondary">Tipo de cambio</span>
-        <input
-          type="text"
-          inputMode="decimal"
-          name="estTipoCambio"
-          defaultValue={tipoCambio ?? ""}
-          placeholder="Solo si es en pesos"
           onFocus={(e) => e.currentTarget.select()}
           className={claseInput}
         />
