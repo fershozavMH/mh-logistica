@@ -1354,18 +1354,15 @@ export async function capturarEstimacion(formData: FormData) {
   const fleteUSA = num(formData, "estFleteUSA");
   const importacion = num(formData, "estImportacion");
   const fleteMX = num(formData, "estFleteMX");
-  const monedaMX = str(formData, "estFleteMXMoneda") === "USD" ? "USD" : "MXN";
-  const tipoCambio = num(formData, "estTipoCambio");
+  // El flete MX se captura y se manda en dólares, sin conversión (Fernando,
+  // 2026-12-19). Las columnas de moneda/tipo de cambio quedan por los
+  // registros viejos capturados en pesos.
+  const monedaMX = "USD";
   validarMontos({ "Flete USA": fleteUSA, Importación: importacion, "Flete MX": fleteMX });
   if (fleteUSA === 0 && importacion === 0 && fleteMX === 0) {
     throw new Error("Captura al menos un monto: flete USA, importación o flete MX.");
   }
-  // El flete mexicano en pesos se convierte a USD con el tipo de cambio del
-  // día que captura Logística (el resto del estimado va en USD).
-  if (fleteMX > 0 && monedaMX === "MXN" && !(tipoCambio >= 5 && tipoCambio <= 50)) {
-    throw new Error("Captura el tipo de cambio del día (pesos por dólar) para el flete MX en pesos.");
-  }
-  const fleteMXUSD = fleteMX === 0 ? 0 : monedaMX === "USD" ? fleteMX : Math.round((fleteMX / tipoCambio) * 100) / 100;
+  const fleteMXUSD = fleteMX;
   // tope de seguridad: un estimado de más de 1 millón de USD por concepto es
   // casi seguro un error de captura (dígitos de más)
   if (fleteUSA > 1_000_000 || importacion > 1_000_000 || fleteMXUSD > 1_000_000) {
@@ -1385,7 +1382,7 @@ export async function capturarEstimacion(formData: FormData) {
       estImportacion: importacion,
       estFleteMX: fleteMX || null,
       estFleteMXMoneda: fleteMX ? monedaMX : null,
-      estTipoCambio: fleteMX && monedaMX === "MXN" ? tipoCambio : null,
+      estTipoCambio: null,
       estFleteMXUSD: fleteMX ? fleteMXUSD : null,
       estimadoPor,
       estimadoAt: ahora,
@@ -1418,7 +1415,7 @@ export async function capturarEstimacion(formData: FormData) {
     detalle: [
       `Flete USA ${fleteUSA}`,
       `Importación ${importacion}`,
-      fleteMX ? `Flete MX ${fleteMX} ${monedaMX}${monedaMX === "MXN" ? ` (TC ${tipoCambio} = ${fleteMXUSD} USD)` : ""}` : null,
+      fleteMX ? `Flete MX ${fleteMX} USD` : null,
     ]
       .filter(Boolean)
       .join(" · "),
@@ -1571,8 +1568,8 @@ export async function capturarEstimacionVenta(formData: FormData) {
     precioImportacion: num(formData, "precioImportacion"),
     precioFleteMX: conMX ? redondear2(num(formData, "precioFleteMX")) : 0,
   };
-  const moneda = str(formData, "fleteMXMoneda") === "USD" ? "USD" : "MXN";
-  const tipoCambio = num(formData, "tipoCambio");
+  // Flete MX en dólares, sin conversión (igual que el resto)
+  const moneda = "USD";
   validarMontos({
     "Costo flete USA": m.costoFleteUSA,
     "Costo importación": m.costoImportacion,
@@ -1583,12 +1580,8 @@ export async function capturarEstimacionVenta(formData: FormData) {
   });
   if (Object.values(m).every((v) => v === 0)) throw new Error("Captura al menos un monto.");
   const hayMX = m.costoFleteMX > 0 || m.precioFleteMX > 0;
-  if (hayMX && moneda === "MXN" && !(tipoCambio >= 5 && tipoCambio <= 50)) {
-    throw new Error("Captura el tipo de cambio del día (pesos por dólar) para el flete MX en pesos.");
-  }
-  const enUSD = (n: number) => (moneda === "MXN" && n ? n / tipoCambio : n);
   if (
-    [m.costoFleteUSA, m.costoImportacion, m.precioFleteUSA, m.precioImportacion, enUSD(m.costoFleteMX), enUSD(m.precioFleteMX)].some(
+    [m.costoFleteUSA, m.costoImportacion, m.precioFleteUSA, m.precioImportacion, m.costoFleteMX, m.precioFleteMX].some(
       (v) => v > 1_000_000
     )
   ) {
@@ -1603,7 +1596,7 @@ export async function capturarEstimacionVenta(formData: FormData) {
       costoFleteMX: m.costoFleteMX || null,
       precioFleteMX: m.precioFleteMX || null,
       fleteMXMoneda: hayMX ? moneda : null,
-      tipoCambio: hayMX && moneda === "MXN" ? tipoCambio : null,
+      tipoCambio: null,
       estimadoPor: await nombreSesion(),
       estimadoAt: ahora,
       estatus: "Estimada",
@@ -1635,7 +1628,7 @@ export async function capturarEstimacionVenta(formData: FormData) {
     usuario: await usuarioBitacora(),
     detalle: Object.entries(m)
       .map(([k, v]) => `${k} ${v}`)
-      .concat(hayMX ? [`flete MX en ${moneda}${moneda === "MXN" ? ` (TC ${tipoCambio})` : ""}`] : [])
+      .concat(hayMX ? [`flete MX en ${moneda}`] : [])
       .join(" · "),
   });
   await enviarEstimacionVentaAlERP(id);
