@@ -92,8 +92,6 @@ function Formulario({ s }: { s: SolicitudVenta }) {
         precioImportacion: s.precioImportacion,
         precioFleteMX: s.precioFleteMX,
       }}
-      monedaMX={s.fleteMXMoneda}
-      tipoCambio={s.tipoCambio}
       estimada={s.estatus === "Estimada"}
       estimarFleteMX={s.estimarFleteMX}
       accion={capturarEstimacionVenta}

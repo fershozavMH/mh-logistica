@@ -103,8 +103,6 @@ function FormularioEstimacion({ s, soloLectura }: { s: Solicitud; soloLectura: b
       fleteUSA={s.estFleteUSA}
       importacion={s.estImportacion}
       fleteMX={s.estFleteMX}
-      monedaMX={s.estFleteMXMoneda}
-      tipoCambio={s.estTipoCambio}
       estimada={s.estatus === "Estimada"}
       accion={capturarEstimacion}
     />
