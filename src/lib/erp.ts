@@ -151,6 +151,8 @@ async function construirPayloadOrden(orderId: string, estatusPago?: string) {
       concepto: order.concepto,
       // montos siempre en USD; tipoCambio es USD → MXN
       moneda: "USD",
+      // El total ya incluye IVA. El desglose (tasaIva*, subtotal*, iva*) se
+      // guarda en la orden pero todavía NO se manda: falta acordar los campos.
       total: order.total,
       tipoCambio: order.tipoCambio,
       estatusPago: estatusPago ?? order.estatusPago,

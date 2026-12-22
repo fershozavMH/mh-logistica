@@ -11,6 +11,7 @@ import { enviarOrdenAlERP, cancelarOrdenEnERP, sincronizarUnidadERP, sincronizar
 import { registrarAuditoria } from "@/lib/audit";
 import { PREFIJO_PROVEEDOR_LOGISTICA } from "@/lib/proveedores";
 import { redondear2 } from "@/lib/validacion";
+import { CAMPO_TASA_GENERAL, SECCION_FLETE_MX, SECCION_IMPORTACION, etiquetaTasa, resolverSeccionIva } from "@/lib/iva";
 import { clasificarCon, getRangos } from "@/lib/categorias-server";
 import { buscarRango, evaluar, textoRango } from "@/lib/semaforo";
 import { ESTATUS_PAGO, FLETE_USA_SLOTS, FORMA_PAGO, gastoFleteUSAPerteneceASlot, type FormaPago } from "@/lib/constants";
@@ -699,6 +700,19 @@ export async function generarOrdenDePago(shipmentId: string, formData: FormData)
   }
   validarMontos(costosActualizados);
   if (gastosMarcados.some((g) => g.monto < 0)) throw new Error("Hay gastos de Flete USA con monto negativo.");
+
+  // IVA de cada sección con monto. Va antes de guardar nada en la unidad: si
+  // falta escoger la tasa, la orden no se genera y los costos no cambian.
+  const ivaDeSeccion = (seccion: typeof SECCION_IMPORTACION | typeof SECCION_FLETE_MX) =>
+    resolverSeccionIva(
+      seccion.titulo,
+      seccion.rubros.reduce((a, r) => a + (formData.get(r.check) === "on" ? costosActualizados[r.campo] : 0), 0),
+      formData.get(seccion.campoTasa)
+    );
+  const ivaImportacion = ivaDeSeccion(SECCION_IMPORTACION);
+  const ivaFleteMx = ivaDeSeccion(SECCION_FLETE_MX);
+  const montoIva = redondear2((ivaImportacion?.iva ?? 0) + (ivaFleteMx?.iva ?? 0));
+
   const shipmentActualizado = await prisma.shipment.update({
     where: { id: shipmentId },
     data: costosActualizados,
@@ -793,6 +807,14 @@ export async function generarOrdenDePago(shipmentId: string, formData: FormData)
       costoRepuveTitulo: montos.costoRepuveTitulo,
       concepto,
       total,
+      tasaIvaImportacion: ivaImportacion?.tasa,
+      subtotalImportacion: ivaImportacion?.subtotal,
+      ivaImportacion: ivaImportacion?.iva,
+      tasaIvaFleteMx: ivaFleteMx?.tasa,
+      subtotalFleteMx: ivaFleteMx?.subtotal,
+      ivaFleteMx: ivaFleteMx?.iva,
+      subtotalSinIva: redondear2(total - montoIva),
+      montoIva,
       tipoCambio: tipoCambio && tipoCambio > 0 ? tipoCambio : null,
       detalleFleteUSA,
       costoGastoAdicionalFlete: gastoAdicionalFlete,
@@ -815,6 +837,8 @@ export async function generarOrdenDePago(shipmentId: string, formData: FormData)
     usuario: await usuarioBitacora(),
     detalle: `Unidad ${s.folio} · total USD ${total} · ${datosBancarios.formaPago} · proveedor ${datosBancarios.proveedorNombre}${
       semaforo ? ` · semáforo ${semaforo.semaforoImportacion}` : ""
+    }${ivaImportacion ? ` · IVA importación: ${etiquetaTasa(ivaImportacion.tasa)}` : ""}${
+      ivaFleteMx ? ` · IVA flete MX: ${etiquetaTasa(ivaFleteMx.tasa)}` : ""
     }`,
   });
 
@@ -1011,6 +1035,8 @@ export async function generarOrdenDePagoGeneral(formData: FormData): Promise<voi
   for (const it of items) it.monto = redondear2(it.monto);
   const datosBancarios = await datosBancariosDesdeCatalogo(formData);
   const total = redondear2(items.reduce((a, it) => a + it.monto, 0));
+  // una sola tasa de IVA para toda la orden general
+  const iva = resolverSeccionIva("gastos generales", total, formData.get(CAMPO_TASA_GENERAL));
   const concepto = str(formData, "concepto") || "Otros / Gastos generales";
   const tipoCambioTexto = str(formData, "tipoCambio");
   const tipoCambio = tipoCambioTexto ? num(formData, "tipoCambio") : null;
@@ -1026,6 +1052,11 @@ export async function generarOrdenDePagoGeneral(formData: FormData): Promise<voi
       costoFleteMx: 0,
       costoPermiso: 0,
       total,
+      tasaIvaGeneral: iva?.tasa,
+      subtotalGeneral: iva?.subtotal,
+      ivaGeneral: iva?.iva,
+      subtotalSinIva: iva?.subtotal,
+      montoIva: iva?.iva,
       concepto,
       tipoCambio: tipoCambio && tipoCambio > 0 ? tipoCambio : null,
       ...datosBancarios,
@@ -1038,7 +1069,9 @@ export async function generarOrdenDePagoGeneral(formData: FormData): Promise<voi
     entidad: "PaymentOrder",
     entidadId: order.folio,
     usuario: await usuarioBitacora(),
-    detalle: `Orden general · total USD ${total} · ${datosBancarios.formaPago} · proveedor ${datosBancarios.proveedorNombre}`,
+    detalle: `Orden general · total USD ${total} · ${datosBancarios.formaPago} · proveedor ${datosBancarios.proveedorNombre}${
+      iva ? ` · IVA: ${etiquetaTasa(iva.tasa)}` : ""
+    }`,
   });
 
   await enviarOrdenAlERP(order.id);
