@@ -5,7 +5,8 @@ import { fotoSrc } from "@/lib/foto-url";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
-import { formatFecha, formatMXN, formatPesos } from "@/lib/constants";
+import { formatFecha, formatMXN, formatPesos, formatUSDCentavos } from "@/lib/constants";
+import { etiquetaTasa } from "@/lib/iva";
 import PrintButton from "@/components/PrintButton";
 import { cancelarOrdenDePago, eliminarOrdenDePago, reintentarEnvioERP, marcarOrdenPagadaManual, quitarPagoManual } from "@/lib/actions";
 import ConfirmSubmitButton from "@/components/ConfirmSubmitButton";
@@ -41,6 +42,16 @@ export default async function OrdenPagoPage({ params }: { params: Promise<{ id: 
         { label: "Repuve/Título", valor: order.costoRepuveTitulo },
       ].filter((l) => l.valor > 0)
     : order.gastosGenerales.map((g) => ({ label: g.descripcion, valor: g.monto }));
+
+  // Desglose de IVA (null en órdenes anteriores al IVA, que se imprimen igual
+  // que siempre). Con IVA los montos van con centavos para que sumen exacto.
+  const ivas = [
+    { label: "IVA Importación", tasa: order.tasaIvaImportacion, iva: order.ivaImportacion },
+    { label: "IVA Flete México", tasa: order.tasaIvaFleteMx, iva: order.ivaFleteMx },
+    { label: "IVA", tasa: order.tasaIvaGeneral, iva: order.ivaGeneral },
+  ].filter((i) => i.tasa !== null);
+  const conIva = ivas.length > 0;
+  const formatMonto = conIva ? formatUSDCentavos : formatMXN;
 
   return (
     <div className="h-full overflow-y-auto bg-gray-100 print:bg-white">
@@ -216,14 +227,14 @@ export default async function OrdenPagoPage({ params }: { params: Promise<{ id: 
           <thead>
             <tr className="border-b-2 border-brand-navy text-left">
               <th className="py-2 text-ink-secondary font-medium">Concepto</th>
-              <th className="py-2 text-ink-secondary font-medium text-right">Monto</th>
+              <th className="py-2 text-ink-secondary font-medium text-right">{conIva ? "Monto (con IVA incluido)" : "Monto"}</th>
             </tr>
           </thead>
           <tbody>
             {lineas.map((l) => (
               <tr key={l.label} className="border-b border-border">
                 <td className="py-2.5 text-ink-primary">{l.label}</td>
-                <td className="py-2.5 text-right text-ink-primary">{formatMXN(l.valor)}</td>
+                <td className="py-2.5 text-right text-ink-primary">{formatMonto(l.valor)}</td>
               </tr>
             ))}
             {order.detalleFleteUSA && (
@@ -235,9 +246,23 @@ export default async function OrdenPagoPage({ params }: { params: Promise<{ id: 
             )}
           </tbody>
           <tfoot>
+            {conIva && (
+              <tr>
+                <td className="pt-4 text-ink-secondary">Subtotal sin IVA</td>
+                <td className="pt-4 text-right text-ink-secondary">{formatMonto(order.subtotalSinIva ?? order.total)}</td>
+              </tr>
+            )}
+            {ivas.map((i) => (
+              <tr key={i.label}>
+                <td className="pt-1 text-ink-secondary">
+                  {i.label} ({etiquetaTasa(i.tasa ?? 0)})
+                </td>
+                <td className="pt-1 text-right text-ink-secondary">{formatMonto(i.iva ?? 0)}</td>
+              </tr>
+            ))}
             <tr>
               <td className="pt-4 font-semibold text-ink-primary">Total a pagar (USD)</td>
-              <td className="pt-4 text-right font-bold text-lg text-brand-navy">{formatMXN(order.total)}</td>
+              <td className="pt-4 text-right font-bold text-lg text-brand-navy">{formatMonto(order.total)}</td>
             </tr>
           </tfoot>
         </table>

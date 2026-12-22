@@ -349,6 +349,11 @@ export function formatMXN(value: number): string {
   }).format(value ?? 0);
 }
 
+/** Dólares con centavos (para el desglose de IVA, donde los centavos cuentan) */
+export function formatUSDCentavos(value: number): string {
+  return new Intl.NumberFormat("es-MX", { style: "currency", currency: "USD" }).format(value ?? 0);
+}
+
 /** Pesos mexicanos reales (para el total convertido con el tipo de cambio del día) */
 export function formatPesos(value: number): string {
   return new Intl.NumberFormat("es-MX", {

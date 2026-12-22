@@ -95,3 +95,15 @@ export function useCostoSincronizado(campo: keyof Costos): number {
   if (!ctx) throw new Error("useCostoSincronizado debe usarse dentro de CostosSyncProvider");
   return Number(ctx.valores[campo].replace(/[^0-9.-]/g, "")) || 0;
 }
+
+// Monto con el que cada concepto entraría a la orden de pago. Igual que el
+// servidor: un campo borrado conserva el costo ya guardado en la unidad.
+export function useCostosOrden(): (campo: string) => number {
+  const ctx = useContext(CostosContext);
+  if (!ctx) throw new Error("useCostosOrden debe usarse dentro de CostosSyncProvider");
+  return (campo) => {
+    const escrito = ctx.valores[campo as CostoCampo] ?? "";
+    const valor = escrito.trim() !== "" ? escrito : (ctx.inicial[campo as CostoCampo] ?? "");
+    return Number(valor.replace(/[^0-9.-]/g, "")) || 0;
+  };
+}

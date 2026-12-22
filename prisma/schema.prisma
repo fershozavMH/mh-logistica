@@ -187,6 +187,24 @@ model PaymentOrder {
   costoPlacas       Float    @default(0)
   costoRepuveTitulo Float    @default(0)
   total             Float
+
+  // IVA de la orden (ver src/lib/iva.ts). El total YA lo incluye; aquí queda el
+  // desglose hacia atrás, con la tasa en porcentaje entero (0, 8 o 16) por
+  // sección: Importación (con Bond, Maniobra y Repuve), Flete México y, en una
+  // orden general, sus gastos. null = la orden no trae esa sección, o es
+  // anterior al IVA. Flete USA no lleva IVA.
+  tasaIvaImportacion  Int?
+  subtotalImportacion Float?
+  ivaImportacion      Float?
+  tasaIvaFleteMx      Int?
+  subtotalFleteMx     Float?
+  ivaFleteMx          Float?
+  tasaIvaGeneral      Int?
+  subtotalGeneral     Float?
+  ivaGeneral          Float?
+  subtotalSinIva      Float? // total de la orden menos montoIva (incluye Flete USA)
+  montoIva            Float? // IVA de todas las secciones; null en órdenes anteriores
+
   tipoCambio        Float? // pesos por dólar del día, para ver el total también en MXN
   concepto          String? // qué se está pagando: "Flete USA", "Varios conceptos", etc.
   estatusPago       String   @default("Pendiente") // Pendiente | Pagado | Cancelada

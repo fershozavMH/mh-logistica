@@ -19,6 +19,8 @@ import HistorialEstatusEditable from "@/components/HistorialEstatusEditable";
 import CategoriaTipoSelect from "@/components/CategoriaTipoSelect";
 import SubcategoriaSelect from "@/components/SubcategoriaSelect";
 import SemaforoImportacion from "@/components/SemaforoImportacion";
+import SeccionIva from "@/components/SeccionIva";
+import { SECCION_FLETE_MX, SECCION_IMPORTACION } from "@/lib/iva";
 import { getSubcategorias, clasificarCon, getRangos } from "@/lib/categorias-server";
 import { etiquetaCategoria } from "@/lib/categorias";
 import { buscarRango } from "@/lib/semaforo";
@@ -47,6 +49,22 @@ export const dynamic = "force-dynamic";
 function dateInputValue(d: Date | null | undefined) {
   if (!d) return "";
   return new Date(d).toISOString().slice(0, 10);
+}
+
+// Renglón de la orden de pago: casilla para incluir el concepto y su monto.
+function RubroOrden({ check, campo, label }: { check: string; campo: string; label: string }) {
+  return (
+    <label className="flex items-center justify-between gap-2 text-sm rounded-lg border border-border px-3 py-2">
+      <span className="flex items-center gap-2 text-ink-secondary shrink-0">
+        <input type="checkbox" name={check} />
+        {label}
+      </span>
+      <SyncedMoneyInput
+        campo={campo as CostoCampo}
+        className="w-28 rounded-md border border-border px-2 py-1 text-right text-sm"
+      />
+    </label>
+  );
 }
 
 export default async function EmbarqueDetallePage({ params }: { params: Promise<{ id: string }> }) {
@@ -632,35 +650,47 @@ export default async function EmbarqueDetallePage({ params }: { params: Promise<
                         <SyncedMoneyInput campo="costoFleteUSA" className="w-28 rounded-md border border-border px-2 py-1 text-right text-sm" />
                       </label>
                     )}
+                    {/* Permiso/Seguro/Placas ya quedaron dentro de los conceptos
+                        fijos de Flete USA (arriba) — aquí solo se muestran si una
+                        unidad vieja todavía trae algo pendiente de pagar en esos
+                        campos sueltos, para no perderlo. No llevan IVA. */}
                     {[
-                      { check: "incluirImportacion", campo: "costoImportacion", label: "Importación / Aduana", siempre: true },
-                      { check: "incluirBondCanada", campo: "costoBondCanada", label: "Bond/Canadá", siempre: false },
-                      { check: "incluirManiobras", campo: "costoManiobras", label: "Maniobra/Reparación", siempre: true },
-                      { check: "incluirFleteMx", campo: "costoFleteMx", label: "Flete México", siempre: true },
-                      { check: "incluirPermiso", campo: "costoPermiso", label: "Permiso", siempre: false },
-                      { check: "incluirSeguro", campo: "costoSeguro", label: "Seguro", siempre: false },
-                      { check: "incluirPlacas", campo: "costoPlacas", label: "Placas", siempre: false },
-                      { check: "incluirRepuveTitulo", campo: "costoRepuveTitulo", label: "Repuve/Título", siempre: true },
+                      { check: "incluirPermiso", campo: "costoPermiso", label: "Permiso" },
+                      { check: "incluirSeguro", campo: "costoSeguro", label: "Seguro" },
+                      { check: "incluirPlacas", campo: "costoPlacas", label: "Placas" },
                     ]
-                      // Permiso/Seguro/Placas/Maniobra ya quedaron dentro de los
-                      // conceptos fijos de Flete USA (arriba) — aquí solo se
-                      // muestran si una unidad vieja todavía trae algo pendiente
-                      // de pagar en esos campos sueltos, para no perderlo.
-                      .filter((c) => c.siempre || (shipment[c.campo as keyof typeof shipment] as number) > 0)
+                      .filter((c) => (shipment[c.campo as keyof typeof shipment] as number) > 0)
                       .map((c) => (
-                      <label key={c.check} className="flex items-center justify-between gap-2 text-sm rounded-lg border border-border px-3 py-2">
-                        <span className="flex items-center gap-2 text-ink-secondary shrink-0">
-                          <input type="checkbox" name={c.check} />
-                          {c.label}
-                        </span>
-                        <SyncedMoneyInput
-                          campo={c.campo as CostoCampo}
-                          className="w-28 rounded-md border border-border px-2 py-1 text-right text-sm"
-                        />
-                      </label>
-                    ))}
+                        <RubroOrden key={c.check} {...c} />
+                      ))}
                   </div>
-                  <SemaforoImportacion rango={rangoImportacion} clasificacion={textoClasificacion} />
+
+                  {/* Dos secciones, cada una con su propio IVA (Finanzas) */}
+                  <div className="space-y-1.5 pt-2 border-t border-border">
+                    <p className="text-xs font-medium text-ink-muted uppercase tracking-wide">{SECCION_IMPORTACION.titulo}</p>
+                    {SECCION_IMPORTACION.rubros
+                      .filter((c) => c.campo !== "costoBondCanada" || shipment.costoBondCanada > 0)
+                      .map((c) => (
+                        <RubroOrden key={c.check} {...c} />
+                      ))}
+                    <SemaforoImportacion rango={rangoImportacion} clasificacion={textoClasificacion} />
+                    <SeccionIva
+                      name={SECCION_IMPORTACION.campoTasa}
+                      titulo={SECCION_IMPORTACION.titulo}
+                      rubros={SECCION_IMPORTACION.rubros}
+                    />
+                  </div>
+                  <div className="space-y-1.5 pt-2 border-t border-border">
+                    <p className="text-xs font-medium text-ink-muted uppercase tracking-wide">{SECCION_FLETE_MX.titulo}</p>
+                    {SECCION_FLETE_MX.rubros.map((c) => (
+                      <RubroOrden key={c.check} {...c} />
+                    ))}
+                    <SeccionIva
+                      name={SECCION_FLETE_MX.campoTasa}
+                      titulo={SECCION_FLETE_MX.titulo}
+                      rubros={SECCION_FLETE_MX.rubros}
+                    />
+                  </div>
                   <UserSelect name="generadaPor" label="Solicitada por" />
 
                   <label className="flex flex-col gap-1 text-sm">
