@@ -265,13 +265,15 @@ export function indiceComplejidad(categoria: string | null | undefined, millas: 
 }
 
 // Conceptos fijos en los que se desglosa Flete USA (viáticos, vuelos,
-// seguro/permiso/placas, gastos generales, reparación, pago operador) — se
+// seguro, permiso, placas, gastos generales, reparación, pago operador) — se
 // capturan juntos en un solo formulario y cada uno se puede incluir o no,
 // por separado, al generar una orden de pago.
 export const FLETE_USA_SLOTS = [
   { key: "viaticos", label: "Viáticos efectivo" },
   { key: "vuelos", label: "Vuelos" },
-  { key: "seguro", label: "Seguro/Permiso/Placas" },
+  { key: "seguro", label: "Seguro" },
+  { key: "permiso", label: "Permiso" },
+  { key: "placas", label: "Placas" },
   { key: "generales", label: "Gastos generales" },
   { key: "reparacion", label: "Reparación/Refacción" },
   { key: "operador", label: "Pago operador" },
@@ -285,6 +287,33 @@ export function gastoFleteUSAPerteneceASlot(concepto: string, slotKey: FleteUSAS
   if (slotKey === "operador") return concepto === "Pago operador" || concepto.startsWith("Pago operador:");
   const slot = FLETE_USA_SLOTS.find((s) => s.key === slotKey);
   return slot ? concepto === slot.label : false;
+}
+
+// Antes Seguro, Permiso y Placas se capturaban juntos en una sola casilla. Los
+// gastos guardados así no se pueden repartir solos: siguen como un concepto.
+export const CONCEPTO_SEGURO_PERMISO_PLACAS = "Seguro/Permiso/Placas";
+
+export interface RenglonFleteUSA {
+  clave: FleteUSASlotKey | "seguro_permiso_placas" | "otros" | "flete_usa";
+  concepto: string;
+  monto: number;
+}
+
+// Renglones de Flete USA de una orden, con montos exactos, para el ERP. Suman
+// lo mismo que costos.fleteUSA: lo reemplazan en el detalle, no se agregan. Si
+// la orden no tiene gastos desglosados va un solo renglón con el monto completo.
+export function desglosarFleteUSA(gastos: { concepto: string; monto: number }[], costoFleteUSA: number): RenglonFleteUSA[] {
+  const redondear = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+  if (gastos.length === 0) {
+    return costoFleteUSA > 0 ? [{ clave: "flete_usa", concepto: "Flete USA", monto: redondear(costoFleteUSA) }] : [];
+  }
+  return gastos.map((g) => ({
+    clave:
+      FLETE_USA_SLOTS.find((slot) => gastoFleteUSAPerteneceASlot(g.concepto, slot.key))?.key ??
+      (g.concepto === CONCEPTO_SEGURO_PERMISO_PLACAS ? "seguro_permiso_placas" : "otros"),
+    concepto: g.concepto,
+    monto: redondear(g.monto),
+  }));
 }
 
 export const MESES = [

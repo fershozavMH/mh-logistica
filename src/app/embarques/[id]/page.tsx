@@ -115,6 +115,12 @@ export default async function EmbarqueDetallePage({ params }: { params: Promise<
     slot,
     monto: gastosFleteUSANoPagados.filter((g) => gastoFleteUSAPerteneceASlot(g.concepto, slot.key)).reduce((a, g) => a + g.monto, 0),
   }));
+  // Gastos sin concepto fijo (ej. "Seguro/Permiso/Placas" de cuando iban
+  // juntos, o un monto previo al desglose): también se tienen que poder pagar.
+  const otrosFleteUSA = gastosFleteUSANoPagados.filter(
+    (g) => !FLETE_USA_SLOTS.some((slot) => gastoFleteUSAPerteneceASlot(g.concepto, slot.key))
+  );
+  const montoOtrosFleteUSA = otrosFleteUSA.reduce((a, g) => a + g.monto, 0);
 
   const esServicio = shipment.tipoVenta === "Servicio Logístico";
   const totalPrecioServicio =
@@ -625,6 +631,15 @@ export default async function EmbarqueDetallePage({ params }: { params: Promise<
                             <span className="w-28 text-right text-sm font-medium text-ink-primary">{formatMXN(monto)}</span>
                           </label>
                         ))}
+                        {otrosFleteUSA.length > 0 && (
+                          <label className="flex items-center justify-between gap-2 text-sm rounded-lg border border-border px-3 py-2">
+                            <span className="flex items-center gap-2 text-ink-secondary">
+                              <input type="checkbox" name="incluirFleteUSA_otros" data-monto={montoOtrosFleteUSA} />
+                              Otros: {otrosFleteUSA.map((g) => g.concepto).join(", ")}
+                            </span>
+                            <span className="w-28 text-right text-sm font-medium text-ink-primary">{formatMXN(montoOtrosFleteUSA)}</span>
+                          </label>
+                        )}
                       </>
                     ) : (
                       <label className="flex items-center justify-between gap-2 text-sm rounded-lg border border-border px-3 py-2">
