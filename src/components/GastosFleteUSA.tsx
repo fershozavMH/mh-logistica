@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { Trash2 } from "lucide-react";
 import { guardarGastosFleteUSA, eliminarGastoFleteUSA } from "@/lib/actions";
-import { formatFecha, formatMXN, FLETE_USA_SLOTS, gastoFleteUSAPerteneceASlot } from "@/lib/constants";
+import { CONCEPTO_SEGURO_PERMISO_PLACAS, formatFecha, formatMXN, FLETE_USA_SLOTS, gastoFleteUSAPerteneceASlot } from "@/lib/constants";
 import { MoneyInput } from "@/components/ui";
 
 export interface GastoFleteUSAItem {
@@ -25,7 +25,7 @@ function nombreOperadorActual(gastos: GastoFleteUSAItem[]) {
   return g ? g.concepto.replace("Pago operador:", "").trim() : "";
 }
 
-// Desglose de Flete USA en 6 conceptos fijos (ver FLETE_USA_SLOTS): un solo
+// Desglose de Flete USA en conceptos fijos (ver FLETE_USA_SLOTS): un solo
 // formulario con una casilla de monto por concepto que se guardan todas
 // juntas — no hay que ir agregando una por una. El total se guarda en
 // Shipment.costoFleteUSA automáticamente (ver recalcularCostoFleteUSA).
@@ -44,7 +44,7 @@ export default function GastosFleteUSA({
   const [error, setError] = useState<string | null>(null);
   const [guardado, setGuardado] = useState(false);
 
-  // Gastos que no son ninguno de los 6 conceptos fijos (ej. un monto
+  // Gastos que no son ninguno de los conceptos fijos (ej. un monto
   // previo sin desglosar de antes de este cambio) — se muestran aparte.
   const otros = gastos.filter((g) => !FLETE_USA_SLOTS.some((slot) => gastoFleteUSAPerteneceASlot(g.concepto, slot.key)));
   const otrosSinPagar = otros.filter((g) => !g.paymentOrderId);
@@ -162,6 +162,11 @@ export default function GastosFleteUSA({
               </span>
             </li>
           ))}
+          {!soloLectura && otrosSinPagar.some((g) => g.concepto === CONCEPTO_SEGURO_PERMISO_PLACAS) && (
+            <li className="no-print text-xs text-ink-muted">
+              Seguro, Permiso y Placas ahora van por separado: captura cada monto arriba y elimina el renglón junto.
+            </li>
+          )}
         </ul>
       )}
 

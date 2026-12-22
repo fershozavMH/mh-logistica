@@ -649,7 +649,7 @@ export async function generarOrdenDePago(shipmentId: string, formData: FormData)
   // pago operador, ver GastoFleteUSA / FLETE_USA_SLOTS). Si el equipo ya
   // tiene gastos capturados así, cada concepto se puede incluir o no por
   // separado en esta orden (una casilla por concepto); lo que no encaje en
-  // ninguno de esos 6 conceptos (ej. un monto previo sin desglosar) cae en
+  // ninguno de esos conceptos (ej. un monto previo sin desglosar) cae en
   // "Otros gastos de Flete USA". Si todavía no se ha capturado ningún gasto
   // (equipos viejos), se comporta como antes: un solo monto editable.
   const sinPagarFleteUSA = s.gastosFleteUSA;
@@ -844,7 +844,7 @@ async function recalcularCostoFleteUSA(shipmentId: string) {
   });
 }
 
-// Guarda de un solo golpe los 6 conceptos fijos de Flete USA (ver
+// Guarda de un solo golpe los conceptos fijos de Flete USA (ver
 // FLETE_USA_SLOTS): un formulario con una casilla de monto por concepto,
 // en vez de ir agregando uno por uno. Reemplaza lo que esta unidad tuviera
 // SIN PAGAR en cada concepto (lo ya incluido en una orden de pago se deja

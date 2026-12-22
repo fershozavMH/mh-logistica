@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { llamarERP, ErpError } from "@/lib/erp-client";
 import { PREFIJO_PROVEEDOR_LOGISTICA, esProveedorDeLogistica } from "@/lib/proveedores";
 import { registrarAuditoria } from "@/lib/audit";
-import { ESTATUS_PAGO } from "@/lib/constants";
+import { ESTATUS_PAGO, desglosarFleteUSA } from "@/lib/constants";
 
 // Integración con el ERP interno (Frappe). Tres métodos del lado del ERP:
 //   mh.api.log_orden_pago   generar / reenviar / cancelar una orden de pago
@@ -127,7 +127,7 @@ interface RespuestaLogOrden {
 async function construirPayloadOrden(orderId: string, estatusPago?: string) {
   let order = await prisma.paymentOrder.findUnique({
     where: { id: orderId },
-    include: { shipment: true, gastosGenerales: { orderBy: { createdAt: "asc" } } },
+    include: { shipment: true, gastosGenerales: { orderBy: { createdAt: "asc" } }, gastosFleteUSA: { orderBy: { createdAt: "asc" } } },
   });
   if (!order) return null;
 
@@ -137,7 +137,7 @@ async function construirPayloadOrden(orderId: string, estatusPago?: string) {
     await sincronizarUnidadERP(order.shipment.id);
     order = await prisma.paymentOrder.findUnique({
       where: { id: orderId },
-      include: { shipment: true, gastosGenerales: { orderBy: { createdAt: "asc" } } },
+      include: { shipment: true, gastosGenerales: { orderBy: { createdAt: "asc" } }, gastosFleteUSA: { orderBy: { createdAt: "asc" } } },
     });
     if (!order) return null;
   }
@@ -175,6 +175,9 @@ async function construirPayloadOrden(orderId: string, estatusPago?: string) {
         gastoAdicionalFlete: order.costoGastoAdicionalFlete,
       },
       detalleFleteUSA: order.detalleFleteUSA,
+      // detalle exacto de costos.fleteUSA, un renglón por concepto: suma lo
+      // mismo que fleteUSA, así que no se agrega al total
+      desgloseFleteUSA: desglosarFleteUSA(order.gastosFleteUSA, order.costoFleteUSA),
       gastosGenerales: order.gastosGenerales.map((g) => ({ descripcion: g.descripcion, monto: g.monto })),
       // Transferencia | Efectivo. En efectivo los datos bancarios van vacíos
       // (solo monedaCuenta = moneda en que se paga, y titular = quién recibe);
