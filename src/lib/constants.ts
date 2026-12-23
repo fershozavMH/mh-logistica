@@ -412,3 +412,6 @@ export function coincideBusqueda(texto: string, campos: (string | null | undefin
   if (!buscado) return true;
   return campos.some((c) => c && normalizarBusqueda(c).includes(buscado));
 }
+
+// Tope de los comentarios de Logística al cotizar (formulario y servidor)
+export const MAX_COMENTARIOS_COTIZACION = 2000;

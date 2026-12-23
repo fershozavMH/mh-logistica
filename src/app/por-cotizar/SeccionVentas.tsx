@@ -92,6 +92,7 @@ function Formulario({ s }: { s: SolicitudVenta }) {
         precioImportacion: s.precioImportacion,
         precioFleteMX: s.precioFleteMX,
       }}
+      comentarios={s.comentarios}
       estimada={s.estatus === "Estimada"}
       estimarFleteMX={s.estimarFleteMX}
       accion={capturarEstimacionVenta}
@@ -180,6 +181,11 @@ export default async function SeccionVentas({
                     )}{" "}
                     <span>(costo / precio sugerido)</span>
                   </p>
+                  {s.comentarios && (
+                    <p className="whitespace-pre-line text-sm text-ink-secondary">
+                      <span className="text-ink-muted">Comentarios de Logística:</span> {s.comentarios}
+                    </p>
+                  )}
                   {!s.erpEnviado && s.erpError && <p className="text-xs text-red-600">{s.erpError}</p>}
                   {!soloLectura && !s.erpEnviado && (
                     <form action={reenviarEstimacionVenta}>

@@ -14,7 +14,7 @@ import { redondear2 } from "@/lib/validacion";
 import { CAMPO_TASA_GENERAL, SECCION_FLETE_MX, SECCION_IMPORTACION, etiquetaTasa, resolverSeccionIva } from "@/lib/iva";
 import { clasificarCon, getRangos } from "@/lib/categorias-server";
 import { buscarRango, evaluar, textoRango } from "@/lib/semaforo";
-import { ESTATUS_PAGO, FLETE_USA_SLOTS, FORMA_PAGO, gastoFleteUSAPerteneceASlot, type FormaPago } from "@/lib/constants";
+import { ESTATUS_PAGO, FLETE_USA_SLOTS, FORMA_PAGO, gastoFleteUSAPerteneceASlot, MAX_COMENTARIOS_COTIZACION, type FormaPago } from "@/lib/constants";
 
 // Barrera real de seguridad para el acceso de "solo lectura" (Dirección): el
 // botón ya se oculta en la UI, pero esto bloquea igual si alguien manda la
@@ -1621,6 +1621,12 @@ export async function capturarEstimacionVenta(formData: FormData) {
     throw new Error("Un monto pasa de 1,000,000 USD; revisa que no tenga dígitos de más.");
   }
 
+  // El navegador manda los saltos de línea como \r\n (cuentan doble en el tope)
+  const comentarios = str(formData, "comentarios")?.replace(/\r\n/g, "\n") ?? null;
+  if (comentarios && comentarios.length > MAX_COMENTARIOS_COTIZACION) {
+    throw new Error(`Los comentarios pasan de ${MAX_COMENTARIOS_COTIZACION} caracteres.`);
+  }
+
   const ahora = new Date();
   await prisma.solicitudEstimacionVenta.update({
     where: { id },
@@ -1630,6 +1636,7 @@ export async function capturarEstimacionVenta(formData: FormData) {
       precioFleteMX: m.precioFleteMX || null,
       fleteMXMoneda: hayMX ? moneda : null,
       tipoCambio: null,
+      comentarios,
       estimadoPor: await nombreSesion(),
       estimadoAt: ahora,
       estatus: "Estimada",
@@ -1662,6 +1669,7 @@ export async function capturarEstimacionVenta(formData: FormData) {
     detalle: Object.entries(m)
       .map(([k, v]) => `${k} ${v}`)
       .concat(hayMX ? [`flete MX en ${moneda}`] : [])
+      .concat(comentarios ? ["con comentarios"] : [])
       .join(" · "),
   });
   await enviarEstimacionVentaAlERP(id);

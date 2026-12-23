@@ -1,6 +1,7 @@
 "use client";
 
 import SubmitButton from "@/components/SubmitButton";
+import { MAX_COMENTARIOS_COTIZACION } from "@/lib/constants";
 
 // Formulario de "Por cotizar → Ventas": por concepto (flete USA, importación,
 // flete MX) Logística captura el COSTO real esperado y un PRECIO sugerido para
@@ -32,6 +33,7 @@ export default function FormEstimacionVenta({
   id,
   cliente,
   valores,
+  comentarios,
   estimada,
   estimarFleteMX,
   accion,
@@ -39,6 +41,7 @@ export default function FormEstimacionVenta({
   id: string;
   cliente: string;
   valores: Valores;
+  comentarios: string | null;
   estimada: boolean;
   // false = Ventas no pidió flete MX en el ERP: no se muestra ni se captura
   estimarFleteMX: boolean;
@@ -114,6 +117,19 @@ export default function FormEstimacionVenta({
           </tbody>
         </table>
       </div>
+      <label className="flex max-w-xl flex-col gap-1 text-sm">
+        <span className="text-ink-secondary">
+          Comentarios <span className="text-ink-muted">(opcional, solo se ven en MH Logística)</span>
+        </span>
+        <textarea
+          name="comentarios"
+          rows={2}
+          maxLength={MAX_COMENTARIOS_COTIZACION}
+          defaultValue={comentarios ?? ""}
+          placeholder="Ej. requiere permiso por ancho, precio válido 15 días…"
+          className={claseInput}
+        />
+      </label>
       <div className="flex flex-wrap items-end gap-3">
         {!estimarFleteMX && <p className="text-xs text-ink-muted">Ventas no pidió flete MX.</p>}
         <SubmitButton
