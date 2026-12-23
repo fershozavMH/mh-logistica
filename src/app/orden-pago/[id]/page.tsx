@@ -6,7 +6,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { formatFecha, formatMXN, formatPesos, formatUSDCentavos } from "@/lib/constants";
-import { etiquetaTasa } from "@/lib/iva";
+import { SECCION_FLETE_MX, etiquetaTasa } from "@/lib/iva";
 import PrintButton from "@/components/PrintButton";
 import { cancelarOrdenDePago, eliminarOrdenDePago, reintentarEnvioERP, marcarOrdenPagadaManual, quitarPagoManual } from "@/lib/actions";
 import ConfirmSubmitButton from "@/components/ConfirmSubmitButton";
@@ -33,9 +33,10 @@ export default async function OrdenPagoPage({ params }: { params: Promise<{ id: 
     ? [
         { label: "Flete USA", valor: order.costoFleteUSA },
         { label: "Importación / Aduana", valor: order.costoImportacion },
-        { label: "Bond/Canadá", valor: order.costoBondCanada },
+        { label: "Permiso (Bond/Canadá)", valor: order.costoBondCanada },
         { label: "Maniobra/Reparación", valor: order.costoManiobras },
-        { label: "Flete México", valor: order.costoFleteMx },
+        { label: "Parking/Cruce", valor: order.costoParkingCruce },
+        ...SECCION_FLETE_MX.rubros.map((r) => ({ label: r.label, valor: order[r.campo] })),
         { label: "Permiso", valor: order.costoPermiso },
         { label: "Seguro", valor: order.costoSeguro },
         { label: "Placas", valor: order.costoPlacas },

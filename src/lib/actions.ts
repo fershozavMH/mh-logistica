@@ -573,6 +573,10 @@ export async function updateShipmentCosts(shipmentId: string, formData: FormData
       ...(formData.has("costoPlacas") ? { costoPlacas: num(formData, "costoPlacas") } : {}),
       ...(formData.has("costoBondCanada") ? { costoBondCanada: num(formData, "costoBondCanada") } : {}),
       costoRepuveTitulo: num(formData, "costoRepuveTitulo"),
+      ...(formData.has("costoParkingCruce") ? { costoParkingCruce: num(formData, "costoParkingCruce") } : {}),
+      ...(formData.has("costoFleteMxReparacion") ? { costoFleteMxReparacion: num(formData, "costoFleteMxReparacion") } : {}),
+      ...(formData.has("costoFleteMxOperador") ? { costoFleteMxOperador: num(formData, "costoFleteMxOperador") } : {}),
+      ...(formData.has("costoFleteMxOtros") ? { costoFleteMxOtros: num(formData, "costoFleteMxOtros") } : {}),
       fleteMexAplica: formData.get("fleteMexAplica") === "on",
       ...(tienePrecios
         ? {
@@ -681,14 +685,11 @@ export async function generarOrdenDePago(shipmentId: string, formData: FormData)
   // Los demás conceptos siguen igual que siempre: un solo monto editable
   // aquí mismo, que se guarda en el equipo aunque el concepto esté desmarcado.
   const OTROS_CONCEPTOS = [
-    { campo: "costoImportacion", check: "incluirImportacion", label: "Importación / Aduana" },
-    { campo: "costoBondCanada", check: "incluirBondCanada", label: "Bond/Canadá" },
-    { campo: "costoManiobras", check: "incluirManiobras", label: "Maniobra/Reparación" },
-    { campo: "costoFleteMx", check: "incluirFleteMx", label: "Flete México" },
+    ...SECCION_IMPORTACION.rubros,
+    ...SECCION_FLETE_MX.rubros,
     { campo: "costoPermiso", check: "incluirPermiso", label: "Permiso" },
     { campo: "costoSeguro", check: "incluirSeguro", label: "Seguro" },
     { campo: "costoPlacas", check: "incluirPlacas", label: "Placas" },
-    { campo: "costoRepuveTitulo", check: "incluirRepuveTitulo", label: "Repuve/Título" },
   ] as const;
 
   const costosActualizados: Record<string, number> = usaGastosFleteUSA ? {} : { costoFleteUSA: montoFleteUSA };
@@ -729,6 +730,10 @@ export async function generarOrdenDePago(shipmentId: string, formData: FormData)
     costoSeguro: 0,
     costoPlacas: 0,
     costoRepuveTitulo: 0,
+    costoParkingCruce: 0,
+    costoFleteMxReparacion: 0,
+    costoFleteMxOperador: 0,
+    costoFleteMxOtros: 0,
   };
   const etiquetas: string[] = [];
   if (incluirFleteUSA) etiquetas.push("Flete USA");
@@ -805,6 +810,10 @@ export async function generarOrdenDePago(shipmentId: string, formData: FormData)
       costoSeguro: montos.costoSeguro,
       costoPlacas: montos.costoPlacas,
       costoRepuveTitulo: montos.costoRepuveTitulo,
+      costoParkingCruce: montos.costoParkingCruce,
+      costoFleteMxReparacion: montos.costoFleteMxReparacion,
+      costoFleteMxOperador: montos.costoFleteMxOperador,
+      costoFleteMxOtros: montos.costoFleteMxOtros,
       concepto,
       total,
       tasaIvaImportacion: ivaImportacion?.tasa,

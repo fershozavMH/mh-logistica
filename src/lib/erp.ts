@@ -4,6 +4,9 @@ import { llamarERP, ErpError } from "@/lib/erp-client";
 import { PREFIJO_PROVEEDOR_LOGISTICA, esProveedorDeLogistica } from "@/lib/proveedores";
 import { registrarAuditoria } from "@/lib/audit";
 import { ESTATUS_PAGO, desglosarFleteUSA } from "@/lib/constants";
+import { totalFleteMx } from "@/lib/costos";
+import { construirFactura } from "@/lib/factura";
+import { redondear2 } from "@/lib/validacion";
 
 // Integración con el ERP interno (Frappe). Tres métodos del lado del ERP:
 //   mh.api.log_orden_pago   generar / reenviar / cancelar una orden de pago
@@ -58,10 +61,11 @@ export async function sincronizarUnidadERP(shipmentId: string): Promise<{ ok: bo
     // montos en USD, igual que en las órdenes de pago
     costos: {
       fleteUSA: s.costoFleteUSA,
-      importacion: s.costoImportacion,
+      // las llaves que ya lee el ERP: lo nuevo va sumado en su categoría
+      importacion: redondear2(s.costoImportacion + s.costoParkingCruce),
       bondCanada: s.costoBondCanada,
       maniobras: s.costoManiobras,
-      fleteMx: s.costoFleteMx,
+      fleteMx: redondear2(totalFleteMx(s)),
       permiso: s.costoPermiso,
       seguro: s.costoSeguro,
       placas: s.costoPlacas,
@@ -151,8 +155,7 @@ async function construirPayloadOrden(orderId: string, estatusPago?: string) {
       concepto: order.concepto,
       // montos siempre en USD; tipoCambio es USD → MXN
       moneda: "USD",
-      // El total ya incluye IVA. El desglose (tasaIva*, subtotal*, iva*) se
-      // guarda en la orden pero todavía NO se manda: falta acordar los campos.
+      // el total ya incluye IVA; el desglose va en `factura`
       total: order.total,
       tipoCambio: order.tipoCambio,
       estatusPago: estatusPago ?? order.estatusPago,
@@ -165,10 +168,13 @@ async function construirPayloadOrden(orderId: string, estatusPago?: string) {
       proveedorLogisticaId: esProveedorDeLogistica(order.proveedorId) ? order.proveedorId : null,
       costos: {
         fleteUSA: order.costoFleteUSA,
-        importacion: order.costoImportacion,
+        // las llaves que ya lee el ERP: Parking/Cruce y los gastos de Flete MX
+        // van sumados en su categoría, para que costos siga dando el total. Por
+        // separado van en `factura`.
+        importacion: redondear2(order.costoImportacion + order.costoParkingCruce),
         bondCanada: order.costoBondCanada,
         maniobras: order.costoManiobras,
-        fleteMx: order.costoFleteMx,
+        fleteMx: redondear2(totalFleteMx(order)),
         permiso: order.costoPermiso,
         seguro: order.costoSeguro,
         placas: order.costoPlacas,
@@ -185,6 +191,9 @@ async function construirPayloadOrden(orderId: string, estatusPago?: string) {
       // (solo monedaCuenta = moneda en que se paga, y titular = quién recibe);
       // se manda el objeto igual para no romper al ERP mientras no lea formaPago.
       formaPago: order.formaPago,
+      // Líneas de la factura de compra, con IVA y productos de Finanzas. Apagado
+      // hasta que el ERP confirme cómo la recibe (ERP_ENVIAR_FACTURA=1).
+      ...(process.env.ERP_ENVIAR_FACTURA === "1" ? { factura: construirFactura(order) } : {}),
       datosBancarios: {
         monedaCuenta: order.monedaCuenta,
         banco: order.banco,

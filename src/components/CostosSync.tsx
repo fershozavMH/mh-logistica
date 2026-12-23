@@ -14,6 +14,10 @@ export type Costos = {
   costoSeguro: string;
   costoPlacas: string;
   costoRepuveTitulo: string;
+  costoParkingCruce: string;
+  costoFleteMxReparacion: string;
+  costoFleteMxOperador: string;
+  costoFleteMxOtros: string;
 };
 export type CostoCampo = keyof Costos;
 
