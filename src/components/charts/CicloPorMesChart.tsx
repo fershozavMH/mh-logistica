@@ -24,7 +24,7 @@ export default function CicloPorMesChart({
             contentStyle={{ borderRadius: 8, borderColor: "var(--border)", fontSize: 13 }}
             formatter={(value, _name, entry) => {
               const cantidad = (entry?.payload as { cantidad?: number } | undefined)?.cantidad ?? 0;
-              return [`${value} días (${cantidad} ventas)`, "Ciclo promedio"];
+              return [`${value} días (${cantidad} entregas)`, "Ciclo promedio"];
             }}
           />
           <Bar dataKey="promedioDias" fill="#2563eb" radius={[4, 4, 0, 0]} maxBarSize={40} />

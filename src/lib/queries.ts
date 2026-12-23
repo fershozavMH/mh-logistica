@@ -1,3 +1,5 @@
+import { totalCostos, totalFleteMx, totalImportacion } from "@/lib/costos";
+import { diaCalendario, enDias, hoyNegocio, inicioDelDia } from "@/lib/fechas";
 import { prisma } from "@/lib/prisma";
 import { ESTATUS_ACTIVOS, MESES, diasEnProceso, indiceComplejidad } from "@/lib/constants";
 
@@ -16,57 +18,13 @@ function endOfDay(d: Date) {
   return x;
 }
 
-// "Hoy" en hora de Baja California (Tijuana/Mexicali, donde está Jaime) — a
-// diferencia de startOfDay/endOfDay de arriba (UTC, para fechas "solo día"),
-// esto es para comparar contra timestamps REALES (fechaGenerada de una
-// orden, fecha de un StatusEvent/Comment, fechaRecordatorio).
-//
-// OJO: `new Date().setHours(0,0,0,0)` NO sirve para esto en producción —
-// usa la zona horaria del SERVIDOR, y Vercel corre sus funciones en UTC sin
-// importar dónde esté Jaime. Con eso, la "medianoche" quedaba 7-8 horas
-// corrida de la medianoche real de Baja California, así que cosas que
-// pasaban en la tarde/noche de Jaime parecían "ya del día siguiente" (o
-// viceversa) para el sistema. Por eso aquí se calcula la medianoche real en
-// la zona horaria del negocio con Intl.DateTimeFormat (sin necesitar ninguna
-// librería de fechas), sin importar en qué zona corra el servidor.
-const ZONA_HORARIA_NEGOCIO = "America/Tijuana"; // Baja California
-
-function zonaHorariaAUtc(y: number, mes: number, dia: number, hora: number, min: number, seg: number, zona: string) {
-  // Interpreta Y-M-D H:M:S como si fuera hora de `zona` y regresa el Date UTC
-  // equivalente. Método de "adivinar y corregir": se arma un Date asumiendo
-  // UTC, se ve qué hora de pared le corresponde en `zona`, y se corrige la
-  // diferencia (así se obtiene el offset real de esa zona en esa fecha,
-  // incluyendo horario de verano, sin tener que calcularlo a mano).
-  const intento = new Date(Date.UTC(y, mes - 1, dia, hora, min, seg));
-  const partes = new Intl.DateTimeFormat("en-US", {
-    timeZone: zona,
-    hour12: false,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  }).formatToParts(intento);
-  const valor = (tipo: string) => Number(partes.find((p) => p.type === tipo)!.value);
-  const horaPared = valor("hour") === 24 ? 0 : valor("hour");
-  const comoSiFueraUtc = Date.UTC(valor("year"), valor("month") - 1, valor("day"), horaPared, valor("minute"), valor("second"));
-  const diferencia = comoSiFueraUtc - intento.getTime();
-  return new Date(intento.getTime() - diferencia);
-}
-
+// "Hoy" para timestamps reales (recordatorios, órdenes, comentarios): el día en
+// Baja California, no el del servidor. Ver src/lib/fechas.ts.
 function startOfLocalDay(d: Date) {
-  const partes = new Intl.DateTimeFormat("en-US", {
-    timeZone: ZONA_HORARIA_NEGOCIO,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(d);
-  const valor = (tipo: string) => Number(partes.find((p) => p.type === tipo)!.value);
-  return zonaHorariaAUtc(valor("year"), valor("month"), valor("day"), 0, 0, 0, ZONA_HORARIA_NEGOCIO);
+  return inicioDelDia(hoyNegocio(d));
 }
 function endOfLocalDay(d: Date) {
-  return new Date(startOfLocalDay(d).getTime() + 24 * 60 * 60 * 1000 - 1);
+  return new Date(inicioDelDia(new Date(hoyNegocio(d).getTime() + 24 * 60 * 60 * 1000)).getTime() - 1);
 }
 
 type ConCostos = {
@@ -79,6 +37,10 @@ type ConCostos = {
   // pre-sumado dentro de su costoImportacion al generarse, antes de que
   // Bond/Canadá fuera un concepto aparte); las nuevas sí lo traen.
   costoBondCanada?: number;
+  costoParkingCruce?: number;
+  costoFleteMxReparacion?: number;
+  costoFleteMxOperador?: number;
+  costoFleteMxOtros?: number;
   costoManiobras: number;
   costoFleteMx: number;
   costoPermiso: number;
@@ -91,9 +53,9 @@ function costosPorConceptoDe(unidades: ConCostos[]) {
   return unidades.reduce(
     (acc, s) => {
       acc.fleteUSA += s.costoFleteUSA;
-      acc.importacion += s.costoImportacion + (s.costoBondCanada ?? 0);
+      acc.importacion += totalImportacion(s);
       acc.maniobras += s.costoManiobras;
-      acc.fleteMx += s.costoFleteMx;
+      acc.fleteMx += totalFleteMx(s);
       acc.permiso += s.costoPermiso;
       acc.seguro += s.costoSeguro;
       acc.placas += s.costoPlacas;
@@ -104,6 +66,29 @@ function costosPorConceptoDe(unidades: ConCostos[]) {
   );
 }
 
+// Órdenes sin unidad (renta, gasolina...): no caen en ningún concepto, pero sí
+// son parte del monto solicitado.
+const gastosGeneralesDe = (ordenes: { shipmentId: string | null; total: number }[]) =>
+  ordenes.filter((o) => !o.shipmentId).reduce((a, o) => a + o.total, 0);
+
+// Cuánto se ha pagado y cuánto falta de las órdenes de un periodo, y el IVA que
+// llevan incluido. Las canceladas solo se cuentan, no suman.
+export function resumenPagos(ordenes: { estatusPago: string; total: number; montoIva: number | null }[]) {
+  const de = (estatus: string) => {
+    const xs = ordenes.filter((o) => o.estatusPago === estatus);
+    return { n: xs.length, monto: xs.reduce((a, o) => a + o.total, 0) };
+  };
+  const vigentes = ordenes.filter((o) => o.estatusPago !== "Cancelada");
+  return {
+    pagadas: de("Pagado"),
+    pendientes: de("Pendiente"),
+    canceladas: de("Cancelada"),
+    iva: vigentes.reduce((a, o) => a + (o.montoIva ?? 0), 0),
+    // órdenes anteriores al IVA: no se sabe cuánto llevaban
+    sinDesgloseIva: vigentes.filter((o) => o.montoIva == null).length,
+  };
+}
+
 // Cuánto dinero/trabajo se le dio a cada proveedor en un periodo, y qué % del
 // total de ese concepto representa — solo cuenta unidades con monto > 0 (no
 // tiene caso listar "proveedor sin costo"). Si el monto existe pero no hay
@@ -112,12 +97,12 @@ function costosPorConceptoDe(unidades: ConCostos[]) {
 function agruparPorProveedor<T extends Record<string, unknown>>(
   unidades: T[],
   campoProveedor: keyof T,
-  campoCosto: keyof T
+  costo: (unidad: T) => number
 ) {
   const mapa = new Map<string, { monto: number; n: number }>();
   let total = 0;
   for (const s of unidades) {
-    const monto = (s[campoCosto] as number) ?? 0;
+    const monto = costo(s);
     if (monto <= 0) continue;
     const proveedor = ((s[campoProveedor] as string | null)?.trim()) || "Sin proveedor capturado";
     const entry = mapa.get(proveedor) ?? { monto: 0, n: 0 };
@@ -161,8 +146,8 @@ export async function getDashboardData() {
   const today = new Date();
   // fechaSalidaProgramada es "solo día" (UTC); fechaRecordatorio es un
   // timestamp real (hora local) — cada uno necesita su propio "hoy".
-  const todayStart = startOfDay(today);
-  const todayEnd = endOfDay(today);
+  const todayStart = startOfDay(hoyNegocio(today));
+  const todayEnd = endOfDay(hoyNegocio(today));
   const todayStartLocal = startOfLocalDay(today);
   const todayEndLocal = endOfLocalDay(today);
 
@@ -195,12 +180,9 @@ export async function getDashboardData() {
     ]);
 
   const activos = shipments.filter((s) => ESTATUS_ACTIVOS.includes(s.estatus as never));
+  const mesActual = hoyNegocio(today).toISOString().slice(0, 7);
   const entregadosMes = shipments.filter(
-    (s) =>
-      s.estatus === "Entregado" &&
-      s.fechaEntrega &&
-      s.fechaEntrega.getMonth() === today.getMonth() &&
-      s.fechaEntrega.getFullYear() === today.getFullYear()
+    (s) => s.estatus === "Entregado" && s.fechaEntrega && diaCalendario(s.fechaEntrega).toISOString().slice(0, 7) === mesActual
   );
 
   const porEstatus: Record<string, number> = {};
@@ -209,17 +191,7 @@ export async function getDashboardData() {
   }
 
   const totalCostosActivos = activos.reduce(
-    (acc, s) =>
-      acc +
-      s.costoFleteUSA +
-      s.costoImportacion +
-      s.costoBondCanada +
-      s.costoManiobras +
-      s.costoFleteMx +
-      s.costoPermiso +
-      s.costoSeguro +
-      s.costoPlacas +
-      s.costoRepuveTitulo,
+    (acc, s) => acc + totalCostos(s),
     0
   );
 
@@ -467,30 +439,29 @@ export async function getTiempoPromedioPorEtapa() {
     .sort((a, b) => (b.promedioDias ?? 0) - (a.promedioDias ?? 0));
 }
 
+// Por mes de entrega, de las unidades del año en curso. Antes salía de la tabla
+// de ventas, que solo trae lo importado hasta septiembre de 2026.
 export async function getCicloPromedioPorMes() {
-  const sales = await prisma.sale.findMany({
-    where: { tiempoCicloDias: { not: null } },
+  const anio = hoyNegocio().getUTCFullYear();
+  const desde = new Date(Date.UTC(anio, 0, 1));
+  const hasta = new Date(Date.UTC(anio, 11, 31));
+  const entregas = await prisma.shipment.findMany({
+    where: { estatus: "Entregado", OR: enDias(desde, hasta).map((f) => ({ fechaEntrega: f })) },
+    select: { fechaInicio: true, fechaEntrega: true, tiempoCicloDias: true },
   });
 
-  const porMes = new Map<string, { suma: number; n: number }>();
-  for (const m of MESES) porMes.set(m, { suma: 0, n: 0 });
-
-  for (const s of sales) {
-    if (!s.mes || s.tiempoCicloDias == null) continue;
-    const entry = porMes.get(s.mes) ?? { suma: 0, n: 0 };
-    entry.suma += s.tiempoCicloDias;
+  const porMes = MESES.map((mes) => ({ mes, suma: 0, n: 0 }));
+  for (const s of entregas) {
+    const dias = s.tiempoCicloDias ?? diasEnProceso(s.fechaInicio, s.fechaEntrega);
+    if (dias == null || !s.fechaEntrega) continue;
+    const entry = porMes[diaCalendario(s.fechaEntrega).getUTCMonth()];
+    entry.suma += dias;
     entry.n += 1;
-    porMes.set(s.mes, entry);
   }
 
-  return MESES.map((mes) => {
-    const e = porMes.get(mes)!;
-    return {
-      mes,
-      promedioDias: e.n ? Math.round((e.suma / e.n) * 10) / 10 : null,
-      cantidad: e.n,
-    };
-  }).filter((m) => m.cantidad > 0);
+  return porMes
+    .filter((e) => e.n > 0)
+    .map(({ mes, suma, n }) => ({ mes, promedioDias: Math.round((suma / n) * 10) / 10, cantidad: n }));
 }
 
 export async function getRendimientoProveedores() {
@@ -559,11 +530,11 @@ export async function getCostosPromedio2026() {
     ...historico.map((h) => h.costoFleteUSA).filter((v) => v > 0),
   ];
   const importacion = [
-    ...shipments.map((s) => s.costoImportacion + s.costoBondCanada).filter((v) => v > 0),
+    ...shipments.map(totalImportacion).filter((v) => v > 0),
     ...historico.map((h) => h.costoImportacion).filter((v) => v > 0),
   ];
   const fleteMx = [
-    ...shipments.map((s) => s.costoFleteMx).filter((v) => v > 0),
+    ...shipments.map(totalFleteMx).filter((v) => v > 0),
     ...historico.map((h) => h.costoFleteMx).filter((v) => v > 0),
   ];
   const maniobras = shipments.map((s) => s.costoManiobras).filter((v) => v > 0);
@@ -600,6 +571,10 @@ type ShipmentConCategoria = {
   costoFleteUSA: number;
   costoImportacion: number;
   costoBondCanada?: number;
+  costoParkingCruce?: number;
+  costoFleteMxReparacion?: number;
+  costoFleteMxOperador?: number;
+  costoFleteMxOtros?: number;
   costoFleteMx: number;
   costoManiobras: number;
   costoPermiso: number;
@@ -636,14 +611,13 @@ function costosPromedioPorCategoriaDe(shipments: ShipmentConCategoria[]) {
     };
     g.n += 1;
     if (s.costoFleteUSA > 0) g.fleteUSA.push(s.costoFleteUSA);
-    const importacionTotal = s.costoImportacion + (s.costoBondCanada ?? 0);
+    const importacionTotal = totalImportacion(s);
     if (importacionTotal > 0) g.importacion.push(importacionTotal);
-    if (s.costoFleteMx > 0) g.fleteMx.push(s.costoFleteMx);
+    const fleteMxTotal = totalFleteMx(s);
+    if (fleteMxTotal > 0) g.fleteMx.push(fleteMxTotal);
     if (s.costoManiobras > 0) g.maniobras.push(s.costoManiobras);
-    const totalCostos =
-      s.costoFleteUSA + importacionTotal + s.costoFleteMx + s.costoManiobras +
-      s.costoPermiso + s.costoSeguro + s.costoPlacas + s.costoRepuveTitulo;
-    if (totalCostos > 0) g.total.push(totalCostos);
+    const total = totalCostos(s);
+    if (total > 0) g.total.push(total);
     map.set(s.categoria, g);
   }
 
@@ -790,8 +764,13 @@ export async function getVentasServicioLogistico() {
   return shipments.map((s) => {
     const conceptos = [
       { label: "Flete USA", costo: s.costoFleteUSA, precio: s.precioFleteUSA },
-      { label: "Importación / Aduana", costo: s.costoImportacion, precio: s.precioImportacion },
-      { label: "Flete México", costo: s.costoFleteMx, precio: s.precioFleteMx },
+      // con todo lo que cuesta importar: permiso, parking, maniobra y repuve
+      {
+        label: "Importación / Aduana",
+        costo: totalImportacion(s) + s.costoManiobras + s.costoRepuveTitulo,
+        precio: s.precioImportacion,
+      },
+      { label: "Flete México", costo: totalFleteMx(s), precio: s.precioFleteMx },
       { label: "Permiso", costo: s.costoPermiso, precio: s.precioPermiso },
       { label: "Seguro", costo: s.costoSeguro, precio: s.precioSeguro },
       { label: "Placas", costo: s.costoPlacas, precio: s.precioPlacas },
@@ -810,27 +789,27 @@ export async function getVentasServicioLogistico() {
 // ---------------------------------------------------------------------------
 
 export async function getReporteDiario(fecha: Date = new Date()) {
-  // eventos/ordenesGeneradas/comentarios son timestamps reales (no fechas
-  // "solo día"), así que "hoy" se calcula en hora local, no UTC.
+  // Las órdenes y los comentarios traen hora real; los movimientos casi siempre
+  // son "solo día" (el formulario pide la fecha). enDias() cubre las dos.
+  const hoy = hoyNegocio(fecha);
   const from = startOfLocalDay(fecha);
   const to = endOfLocalDay(fecha);
 
   const [eventos, ordenesGeneradas, comentarios, unidadesEnOperacion] = await Promise.all([
     prisma.statusEvent.findMany({
-      where: { fecha: { gte: from, lte: to } },
+      where: { OR: enDias(hoy, hoy).map((f) => ({ fecha: f })) },
       include: { shipment: true },
-      orderBy: { fecha: "asc" },
+      orderBy: [{ fecha: "asc" }, { id: "asc" }],
     }),
     prisma.paymentOrder.findMany({
-      where: { fechaGenerada: { gte: from, lte: to }, eliminadaAt: null },
-      include: { shipment: true },
+      where: { fechaGenerada: { gte: from, lte: to }, eliminadaAt: null, estatusPago: { not: "Cancelada" } },
     }),
     prisma.comment.findMany({
       where: { fecha: { gte: from, lte: to } },
       include: { shipment: true },
     }),
     prisma.shipment.findMany({
-      where: { estatus: { not: "Entregado" } },
+      where: { estatus: { notIn: ["Entregado", "Cancelado"] } },
       // Orden fijo por fecha de ingreso a operación (más reciente arriba) —
       // antes se ordenaba por updatedAt, que cambiaba el acomodo cada vez que
       // se tocaba algo de la unidad (comentario, estatus, etc.). Jaime pidió
@@ -851,27 +830,20 @@ export async function getReporteDiario(fecha: Date = new Date()) {
     }),
   ]);
 
-  const entregasHoy = eventos.filter((e) => e.estatusNuevo === "Entregado");
+  // una entrega por unidad, aunque el movimiento se haya capturado dos veces
+  const entregasHoy = [
+    ...new Map(eventos.filter((e) => e.estatusNuevo === "Entregado").map((e) => [e.shipmentId, e])).values(),
+  ];
   const totalPagado = ordenesGeneradas.reduce((a, o) => a + o.total, 0);
   const costoTotalUSD = entregasHoy.reduce(
-    (a, e) =>
-      a +
-      e.shipment.costoFleteUSA +
-      e.shipment.costoImportacion +
-      e.shipment.costoBondCanada +
-      e.shipment.costoManiobras +
-      e.shipment.costoFleteMx +
-      e.shipment.costoPermiso +
-      e.shipment.costoSeguro +
-      e.shipment.costoPlacas +
-      e.shipment.costoRepuveTitulo,
+    (a, e) => a + totalCostos(e.shipment),
     0
   );
   // "Costo por concepto" se saca de las ÓRDENES DE PAGO generadas hoy (no de
   // las unidades entregadas hoy) — así coincide con "Monto solicitado hoy" de
   // arriba, que también es dinero de órdenes. PaymentOrder ya guarda el monto
   // de cada concepto incluido en esa orden, así que se puede sumar directo.
-  const costosPorConcepto = costosPorConceptoDe(ordenesGeneradas);
+  const costosPorConcepto = { ...costosPorConceptoDe(ordenesGeneradas), generales: gastosGeneralesDe(ordenesGeneradas) };
 
   return {
     fecha,
@@ -895,26 +867,37 @@ export async function getReporteRango(
   const { getCatalogo } = await import("@/lib/categorias-server");
   const { clasificar, pasaFiltro, etiquetaCategoria } = await import("@/lib/categorias");
 
-  const [eventos, ordenes, entregas] = await Promise.all([
+  const [eventosTodos, ordenesTodas, entregasTodas, catalogo] = await Promise.all([
     prisma.statusEvent.findMany({
-      where: { fecha: { gte: from, lte: to } },
-      include: { shipment: true },
-      orderBy: { fecha: "asc" },
+      where: { OR: enDias(from, to).map((f) => ({ fecha: f })) },
+      select: { id: true, shipment: { select: { categoria: true, subcategoria: true } } },
     }),
     prisma.paymentOrder.findMany({
-      where: { fechaGenerada: { gte: from, lte: to }, eliminadaAt: null },
-      include: { shipment: true },
+      where: { OR: enDias(from, to).map((f) => ({ fechaGenerada: f })), eliminadaAt: null },
+      include: { shipment: { select: { folio: true, equipoDescripcion: true, categoria: true, subcategoria: true } } },
+      orderBy: { fechaGenerada: "desc" },
     }),
     prisma.shipment.findMany({
-      where: { estatus: "Entregado", fechaEntrega: { gte: from, lte: to } },
+      where: { estatus: "Entregado", OR: enDias(from, to).map((f) => ({ fechaEntrega: f })) },
       include: { statusEvents: { select: { id: true, estatusNuevo: true, fecha: true } } },
+      orderBy: [{ fechaEntrega: "desc" }, { folio: "desc" }],
     }),
+    getCatalogo(),
   ]);
+
+  // El filtro de categoría aplica a TODO el reporte. Con filtro, las órdenes
+  // generales (sin unidad) quedan fuera: no son de ninguna categoría.
+  const hayFiltro = !!(filtro.categoria || filtro.subcategoria);
+  const pasa = (s: { categoria: string | null; subcategoria: string | null } | null) =>
+    !hayFiltro || (!!s && pasaFiltro(clasificar(s, catalogo), filtro));
+  const eventos = eventosTodos.filter((e) => pasa(e.shipment));
+  const ordenesConCanceladas = ordenesTodas.filter((o) => pasa(o.shipment));
+  const ordenes = ordenesConCanceladas.filter((o) => o.estatusPago !== "Cancelada");
+  const entregas = entregasTodas.filter(pasa);
 
   const totalPagado = ordenes.reduce((a, o) => a + o.total, 0);
   const costoTotalUSD = entregas.reduce(
-    (a, s) =>
-      a + s.costoFleteUSA + s.costoImportacion + s.costoBondCanada + s.costoManiobras + s.costoFleteMx + s.costoPermiso + s.costoSeguro + s.costoPlacas + s.costoRepuveTitulo,
+    (a, s) => a + totalCostos(s),
     0
   );
 
@@ -929,15 +912,18 @@ export async function getReporteRango(
   // de la app — solo tienen los 5 campos de costo directo en el Shipment —
   // así que si el periodo no tiene NINGUNA orden, se usa el costo de las
   // unidades entregadas como respaldo para no mostrar todo en $0.
-  const costosPorConcepto = ordenes.length > 0 ? costosPorConceptoDe(ordenes) : costosPorConceptoEntregas;
+  const costosPorConcepto = {
+    ...(ordenes.length > 0 ? costosPorConceptoDe(ordenes) : costosPorConceptoEntregas),
+    generales: gastosGeneralesDe(ordenes),
+  };
   const costosPorConceptoFuente: "ordenes" | "entregas" = ordenes.length > 0 ? "ordenes" : "entregas";
 
   // Pagos por proveedor — solo de los 2 conceptos que sí tienen proveedor
   // capturado en el sistema (Flete USA y el agente que hace la importación).
   // Flete México y Maniobras/Permiso todavía no tienen un campo de
   // proveedor propio en el modelo de datos, por eso no se desglosan aquí.
-  const proveedoresFleteUSA = agruparPorProveedor(entregas, "provFleteUSA", "costoFleteUSA");
-  const proveedoresAgenteAduanal = agruparPorProveedor(entregas, "provAgenteAduanal", "costoImportacion");
+  const proveedoresFleteUSA = agruparPorProveedor(entregas, "provFleteUSA", (s) => s.costoFleteUSA);
+  const proveedoresAgenteAduanal = agruparPorProveedor(entregas, "provAgenteAduanal", totalImportacion);
   const n = entregas.length || 1;
   const costoPromedioPorConcepto = {
     fleteUSA: costosPorConceptoEntregas.fleteUSA / n,
@@ -994,10 +980,8 @@ export async function getReporteRango(
   //
   // Desde el 16-dic-2026 se agrupa con las categorías del ERP (Grúas,
   // Concreto...). Con filtro de categoría se desglosa por subcategoría.
-  const catalogo = await getCatalogo();
   const entregasERP = entregas
     .map((s) => ({ s, c: clasificar(s, catalogo) }))
-    .filter(({ c }) => pasaFiltro(c, filtro))
     .map(({ s, c }) => ({
       ...s,
       categoria: filtro.categoria ? c.subcategoria ?? "Sin subcategoría" : etiquetaCategoria(c.categoria),
@@ -1008,9 +992,8 @@ export async function getReporteRango(
 
   // Semáforo de importación de las órdenes del periodo
   const semaforo = ordenes
-    .filter((o) => o.semaforoImportacion && o.estatusPago !== "Cancelada")
+    .filter((o) => o.semaforoImportacion)
     .map((o) => ({ o, c: clasificar(o.shipment ?? {}, catalogo) }))
-    .filter(({ c }) => pasaFiltro(c, filtro))
     .map(({ o, c }) => ({
       id: o.id,
       folio: o.folio,
@@ -1032,6 +1015,7 @@ export async function getReporteRango(
     ordenes,
     entregas,
     totalPagado,
+    pagos: resumenPagos(ordenesConCanceladas),
     costoTotalUSD,
     costosPorConcepto,
     costosPorConceptoFuente,

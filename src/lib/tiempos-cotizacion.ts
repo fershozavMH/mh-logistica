@@ -1,3 +1,4 @@
+import { caeEnDias, enDias } from "@/lib/fechas";
 import { clasificar, pasaFiltro, SIN_CATEGORIA } from "@/lib/categorias";
 
 // Tiempo de respuesta de Logística a las solicitudes de estimación del ERP:
@@ -92,7 +93,7 @@ export async function getTiemposCotizacion(
   const inicioAnio = new Date(Date.UTC(to.getUTCFullYear(), 0, 1));
   const [filas, catalogo] = await Promise.all([
     prisma.estimacionCiclo.findMany({
-      where: { cotizadaAt: { gte: inicioAnio < from ? inicioAnio : from, lte: to }, descartado: false },
+      where: { OR: enDias(inicioAnio < from ? inicioAnio : from, to).map((f) => ({ cotizadaAt: f })), descartado: false },
       select: { horas: true, origen: true, categoria: true, subcategoria: true, cotizadaAt: true },
     }),
     getCatalogo(),
@@ -100,7 +101,7 @@ export async function getTiemposCotizacion(
   const ciclos = filas
     .map((f) => ({ ...f, ...clasificar(f, catalogo) }))
     .filter((c) => pasaFiltro(c, filtro));
-  const delPeriodo = ciclos.filter((c) => c.cotizadaAt >= from && c.cotizadaAt <= to);
-  const delAnio = ciclos.filter((c) => c.cotizadaAt >= inicioAnio);
+  const delPeriodo = ciclos.filter((c) => caeEnDias(c.cotizadaAt, from, to));
+  const delAnio = ciclos.filter((c) => caeEnDias(c.cotizadaAt, inicioAnio, to));
   return agruparTiempos(delPeriodo, delAnio);
 }
