@@ -1,4 +1,4 @@
-import { desglosarFleteUSA, type RenglonFleteUSA } from "@/lib/constants";
+import { CONCEPTO_MONTO_PREVIO, desglosarFleteUSA, type RenglonFleteUSA } from "@/lib/constants";
 import type { CostosDeUnidad } from "@/lib/costos";
 import { SECCION_FLETE_MX, SECCION_IMPORTACION, desglosarIva, type TasaIva } from "@/lib/iva";
 import { redondear2 } from "@/lib/validacion";
@@ -96,7 +96,7 @@ export function construirFactura(o: OrdenParaFactura): Factura | null {
           [
             ...desglosarFleteUSA(o.gastosFleteUSA, o.costoFleteUSA).map((g) => ({
               categoria: CATEGORIA_FLETE_USA,
-              producto: PRODUCTO_FLETE_USA[g.clave],
+              producto: PRODUCTO_FLETE_USA[g.concepto === CONCEPTO_MONTO_PREVIO ? "flete_usa" : g.clave],
               concepto: g.concepto,
               total: g.monto,
             })),
