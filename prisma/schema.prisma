@@ -412,7 +412,8 @@ model SolicitudEstimacionVenta {
   fleteMXMoneda     String?   // MXN | USD
   tipoCambio        Float?
   // Comentarios de Logística al cotizar (aparte de "notas", que son del
-  // vendedor). Todavía no se mandan al ERP: falta que tenga dónde recibirlos.
+  // vendedor). Solo se ven en esta app: no se mandan al ERP (Fernando,
+  // 2026-12-23).
   comentarios       String?
   estimadoPor       String?
   estimadoAt        DateTime?
