@@ -269,6 +269,8 @@ export function indiceComplejidad(categoria: string | null | undefined, millas: 
 // capturan juntos en un solo formulario y cada uno se puede incluir o no,
 // por separado, al generar una orden de pago.
 export const FLETE_USA_SLOTS = [
+  // el flete en sí, para poder capturarlo junto con sus gastos
+  { key: "flete_usa", label: "Flete USA" },
   { key: "viaticos", label: "Viáticos efectivo" },
   { key: "vuelos", label: "Vuelos" },
   { key: "seguro", label: "Seguro" },
@@ -289,12 +291,15 @@ export function gastoFleteUSAPerteneceASlot(concepto: string, slotKey: FleteUSAS
   return slot ? concepto === slot.label : false;
 }
 
+// Monto de Flete USA que la unidad ya traía de un solo golpe al desglosarla.
+export const CONCEPTO_MONTO_PREVIO = "Monto previo (antes del desglose)";
+
 // Antes Seguro, Permiso y Placas se capturaban juntos en una sola casilla. Los
 // gastos guardados así no se pueden repartir solos: siguen como un concepto.
 export const CONCEPTO_SEGURO_PERMISO_PLACAS = "Seguro/Permiso/Placas";
 
 export interface RenglonFleteUSA {
-  clave: FleteUSASlotKey | "seguro_permiso_placas" | "otros" | "flete_usa";
+  clave: FleteUSASlotKey | "seguro_permiso_placas" | "otros";
   concepto: string;
   monto: number;
 }

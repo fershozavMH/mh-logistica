@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { construirFactura, type OrdenParaFactura } from "../src/lib/factura";
+import { CONCEPTO_MONTO_PREVIO, FLETE_USA_SLOTS } from "../src/lib/constants";
+import { SECCION_FLETE_MX, SECCION_IMPORTACION } from "../src/lib/iva";
 import { totalCostos } from "../src/lib/costos";
 
 const base: OrdenParaFactura = {
@@ -72,4 +74,26 @@ test("gasto general sin unidad: fuera de costos, sin producto", () => {
 
 test("órdenes anteriores al IVA no llevan factura", () => {
   assert.equal(construirFactura({ ...base, montoIva: null, costoImportacion: 100 }), null);
+});
+
+test("se pueden capturar todos los productos de la lista de Finanzas", () => {
+  const gastos = FLETE_USA_SLOTS.map((s) => ({ concepto: s.label, monto: 10 }));
+  const f = construirFactura({
+    ...base,
+    gastosFleteUSA: gastos, costoFleteUSA: gastos.length * 10, tasaIvaImportacion: 8, tasaIvaFleteMx: 16,
+    ...Object.fromEntries([...SECCION_IMPORTACION.rubros, ...SECCION_FLETE_MX.rubros].map((r) => [r.campo, 10])),
+  })!;
+  assert.deepEqual([...new Set(f.renglones.map((r) => `${r.categoria} > ${r.producto}`))].sort(), [
+    "1. Flete USA > Flete USA", "1. Flete USA > Viáticos efectivo", "1. Flete USA > Vuelos",
+    "1. Flete USA > Seguro/Permiso/Placas", "1. Flete USA > Gastos generales",
+    "1. Flete USA > Reparación/Refacción", "1. Flete USA > Pago operador",
+    "2. Importación > Importación", "2. Importación > Permiso", "2. Importación > Maniobra/Reparación",
+    "2. Importación > Repuve/Título", "2. Importación > Parking/Cruce",
+    "3. Flete MX > Flete MX", "3. Flete MX > Reparación/Refacción", "3. Flete MX > Pago operador", "3. Flete MX > Otros Gastos",
+  ].sort());
+});
+
+test("el monto previo al desglose es Flete USA, no gastos generales", () => {
+  const f = construirFactura({ ...base, costoFleteUSA: 900, gastosFleteUSA: [{ concepto: CONCEPTO_MONTO_PREVIO, monto: 900 }] })!;
+  assert.equal(f.renglones[0].producto, "Flete USA");
 });

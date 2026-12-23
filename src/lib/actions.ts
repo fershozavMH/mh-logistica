@@ -14,7 +14,7 @@ import { redondear2 } from "@/lib/validacion";
 import { CAMPO_TASA_GENERAL, SECCION_FLETE_MX, SECCION_IMPORTACION, etiquetaTasa, resolverSeccionIva } from "@/lib/iva";
 import { clasificarCon, getRangos } from "@/lib/categorias-server";
 import { buscarRango, evaluar, textoRango } from "@/lib/semaforo";
-import { ESTATUS_PAGO, FLETE_USA_SLOTS, FORMA_PAGO, gastoFleteUSAPerteneceASlot, MAX_COMENTARIOS_COTIZACION, type FormaPago } from "@/lib/constants";
+import { CONCEPTO_MONTO_PREVIO, ESTATUS_PAGO, FLETE_USA_SLOTS, FORMA_PAGO, gastoFleteUSAPerteneceASlot, MAX_COMENTARIOS_COTIZACION, type FormaPago } from "@/lib/constants";
 
 // Barrera real de seguridad para el acceso de "solo lectura" (Dirección): el
 // botón ya se oculta en la UI, pero esto bloquea igual si alguien manda la
@@ -896,7 +896,7 @@ export async function guardarGastosFleteUSA(shipmentId: string, formData: FormDa
     const s = await prisma.shipment.findUnique({ where: { id: shipmentId }, select: { costoFleteUSA: true } });
     if (s && s.costoFleteUSA > 0) {
       await prisma.gastoFleteUSA.create({
-        data: { shipmentId, concepto: "Monto previo (antes del desglose)", monto: s.costoFleteUSA, fecha: new Date() },
+        data: { shipmentId, concepto: CONCEPTO_MONTO_PREVIO, monto: s.costoFleteUSA, fecha: new Date() },
       });
     }
   }
