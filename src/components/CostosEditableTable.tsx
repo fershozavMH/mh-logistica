@@ -7,6 +7,7 @@ import Link from "next/link";
 import { Pencil, Check, X } from "lucide-react";
 import { updateShipmentCosts } from "@/lib/actions";
 import { formatMXN } from "@/lib/constants";
+import { totalCostos } from "@/lib/costos";
 import { SerieTag, ClockBadge, MoneyInput } from "@/components/ui";
 
 export interface FilaCosto {
@@ -28,6 +29,10 @@ export interface FilaCosto {
   costoSeguro: number;
   costoPlacas: number;
   costoRepuveTitulo: number;
+  costoParkingCruce: number;
+  costoFleteMxReparacion: number;
+  costoFleteMxOperador: number;
+  costoFleteMxOtros: number;
   tieneGastosFleteUSA?: boolean;
 }
 
@@ -109,8 +114,7 @@ export default function CostosEditableTable({
         <tbody>
           {shipments.map((s) => {
             const editando = editId === s.id;
-            const total =
-              s.costoFleteUSA + s.costoImportacion + s.costoBondCanada + s.costoManiobras + s.costoFleteMx + s.costoPermiso + s.costoSeguro + s.costoPlacas + s.costoRepuveTitulo;
+            const total = totalCostos(s);
             return (
               <tr key={s.id} className={`border-b border-border last:border-0 ${editando ? "bg-brand-blue-50" : "hover:bg-surface-muted"}`}>
                 <td className="px-5 py-2.5">

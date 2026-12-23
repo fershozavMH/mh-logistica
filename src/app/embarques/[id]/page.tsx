@@ -21,6 +21,7 @@ import SubcategoriaSelect from "@/components/SubcategoriaSelect";
 import SemaforoImportacion from "@/components/SemaforoImportacion";
 import SeccionIva from "@/components/SeccionIva";
 import { SECCION_FLETE_MX, SECCION_IMPORTACION } from "@/lib/iva";
+import { totalCostos as sumarCostos } from "@/lib/costos";
 import { getSubcategorias, clasificarCon, getRangos } from "@/lib/categorias-server";
 import { etiquetaCategoria } from "@/lib/categorias";
 import { buscarRango } from "@/lib/semaforo";
@@ -92,16 +93,7 @@ export default async function EmbarqueDetallePage({ params }: { params: Promise<
       ? estadoProveedores.ultimaVez.toLocaleString("es-MX", { timeZone: "America/Hermosillo", dateStyle: "short", timeStyle: "short" })
       : null;
 
-  const totalCostos =
-    shipment.costoFleteUSA +
-    shipment.costoImportacion +
-    shipment.costoBondCanada +
-    shipment.costoManiobras +
-    shipment.costoFleteMx +
-    shipment.costoPermiso +
-    shipment.costoSeguro +
-    shipment.costoPlacas +
-    shipment.costoRepuveTitulo;
+  const totalCostos = sumarCostos(shipment);
 
   const costoPorMilla = shipment.millas > 0 ? totalCostos / shipment.millas : null;
 
@@ -422,9 +414,13 @@ export default async function EmbarqueDetallePage({ params }: { params: Promise<
                   )}
                   {[
                     { label: "Importación", costo: shipment.costoImportacion, precio: shipment.precioImportacion },
-                    ...(shipment.costoBondCanada > 0 ? [{ label: "Bond/Canadá", costo: shipment.costoBondCanada, precio: 0 }] : []),
+                    ...(shipment.costoBondCanada > 0 ? [{ label: "Permiso (Bond/Canadá)", costo: shipment.costoBondCanada, precio: 0 }] : []),
                     ...(esServicio ? [] : [{ label: "Maniobra/Reparación", costo: shipment.costoManiobras, precio: 0 }]),
+                    ...(shipment.costoParkingCruce > 0 ? [{ label: "Parking/Cruce", costo: shipment.costoParkingCruce, precio: 0 }] : []),
                     { label: "Flete México", costo: shipment.costoFleteMx, precio: shipment.precioFleteMx },
+                    ...SECCION_FLETE_MX.rubros
+                      .filter((r) => r.campo !== "costoFleteMx" && shipment[r.campo] > 0)
+                      .map((r) => ({ label: r.label, costo: shipment[r.campo], precio: 0 })),
                     { label: "Permiso", costo: shipment.costoPermiso, precio: shipment.precioPermiso },
                     { label: "Seguro", costo: shipment.costoSeguro, precio: shipment.precioSeguro },
                     { label: "Placas", costo: shipment.costoPlacas, precio: shipment.precioPlacas },
@@ -501,6 +497,10 @@ export default async function EmbarqueDetallePage({ params }: { params: Promise<
               costoSeguro: String(shipment.costoSeguro),
               costoPlacas: String(shipment.costoPlacas),
               costoRepuveTitulo: String(shipment.costoRepuveTitulo),
+              costoParkingCruce: String(shipment.costoParkingCruce),
+              costoFleteMxReparacion: String(shipment.costoFleteMxReparacion),
+              costoFleteMxOperador: String(shipment.costoFleteMxOperador),
+              costoFleteMxOtros: String(shipment.costoFleteMxOtros),
             }}
           >
           <div className="space-y-6">
@@ -572,18 +572,26 @@ export default async function EmbarqueDetallePage({ params }: { params: Promise<
                         <SyncedMoneyInput campo="costoImportacion" />
                       </label>
                       <label className="flex flex-col gap-1 text-xs">
-                        <span className="text-ink-muted">Bond/Canadá (solo si cruza de Canadá a USA, si no deja $0)</span>
+                        <span className="text-ink-muted">Permiso (ej. Bond/Canadá; si no hubo, deja $0)</span>
                         <SyncedMoneyInput campo="costoBondCanada" className="rounded-md border border-border px-2 py-1.5 text-xs" />
                       </label>
                       <label className="flex flex-col gap-1 text-sm">
                         <span className="text-ink-secondary">Maniobra/Reparación</span>
                         <SyncedMoneyInput campo="costoManiobras" />
                       </label>
+                      <label className="flex flex-col gap-1 text-sm">
+                        <span className="text-ink-secondary">Parking/Cruce</span>
+                        <SyncedMoneyInput campo="costoParkingCruce" />
+                      </label>
                     </div>
-                    <label className="flex flex-col gap-1 text-sm">
-                      <span className="text-ink-secondary">Flete México</span>
-                      <SyncedMoneyInput campo="costoFleteMx" />
-                    </label>
+                    <div className="flex flex-col gap-2">
+                      {SECCION_FLETE_MX.rubros.map((r) => (
+                        <label key={r.campo} className="flex flex-col gap-1 text-sm">
+                          <span className="text-ink-secondary">{r.label}</span>
+                          <SyncedMoneyInput campo={r.campo} />
+                        </label>
+                      ))}
+                    </div>
                     <label className="flex flex-col gap-1 text-sm">
                       <span className="text-ink-secondary">Repuve/Título</span>
                       <SyncedMoneyInput campo="costoRepuveTitulo" />
@@ -668,11 +676,9 @@ export default async function EmbarqueDetallePage({ params }: { params: Promise<
                   {/* Dos secciones, cada una con su propio IVA (Finanzas) */}
                   <div className="space-y-1.5 pt-2 border-t border-border">
                     <p className="text-xs font-medium text-ink-muted uppercase tracking-wide">{SECCION_IMPORTACION.titulo}</p>
-                    {SECCION_IMPORTACION.rubros
-                      .filter((c) => c.campo !== "costoBondCanada" || shipment.costoBondCanada > 0)
-                      .map((c) => (
-                        <RubroOrden key={c.check} {...c} />
-                      ))}
+                    {SECCION_IMPORTACION.rubros.map((c) => (
+                      <RubroOrden key={c.check} {...c} />
+                    ))}
                     <SemaforoImportacion rango={rangoImportacion} clasificacion={textoClasificacion} />
                     <SeccionIva
                       name={SECCION_IMPORTACION.campoTasa}

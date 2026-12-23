@@ -3,7 +3,7 @@
 import { useFormStatus } from "react-dom";
 import { Loader2 } from "lucide-react";
 
-const CAMPOS_COSTO = ["costoFleteUSA", "costoImportacion", "costoBondCanada", "costoManiobras", "costoFleteMx", "costoPermiso", "costoSeguro", "costoPlacas", "costoRepuveTitulo"];
+const CAMPOS_COSTO = ["costoFleteUSA", "costoImportacion", "costoBondCanada", "costoManiobras", "costoFleteMx", "costoPermiso", "costoSeguro", "costoPlacas", "costoRepuveTitulo", "costoParkingCruce", "costoFleteMxReparacion", "costoFleteMxOperador", "costoFleteMxOtros"];
 
 // Botón de "Generar orden de pago": si los conceptos de costo están en
 // $0 (nadie los capturó todavía), avisa antes de generarla — para que no

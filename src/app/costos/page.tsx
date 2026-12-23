@@ -6,6 +6,7 @@ import CostosEditableTable from "@/components/CostosEditableTable";
 import Buscador from "@/components/Buscador";
 import { prisma } from "@/lib/prisma";
 import { formatFecha, formatMXN, coincideBusqueda } from "@/lib/constants";
+import { totalCostos } from "@/lib/costos";
 import { after } from "next/server";
 import {
   cancelarOrdenDePago,
@@ -100,7 +101,7 @@ export default async function CostosPage({
 
   const activos = shipmentsTodos.filter((s) => s.estatus !== "Entregado");
   const sinCostos = activos.filter(
-    (s) => s.costoFleteUSA + s.costoImportacion + s.costoManiobras + s.costoFleteMx + s.costoPermiso + s.costoSeguro + s.costoPlacas === 0
+    (s) => totalCostos(s) === 0
   ).length;
   const sinOrden = activos.filter((s) => s._count.paymentOrders === 0).length;
 

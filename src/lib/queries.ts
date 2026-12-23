@@ -1,3 +1,4 @@
+import { totalCostos, totalFleteMx, totalImportacion } from "@/lib/costos";
 import { prisma } from "@/lib/prisma";
 import { ESTATUS_ACTIVOS, MESES, diasEnProceso, indiceComplejidad } from "@/lib/constants";
 
@@ -79,6 +80,10 @@ type ConCostos = {
   // pre-sumado dentro de su costoImportacion al generarse, antes de que
   // Bond/Canadá fuera un concepto aparte); las nuevas sí lo traen.
   costoBondCanada?: number;
+  costoParkingCruce?: number;
+  costoFleteMxReparacion?: number;
+  costoFleteMxOperador?: number;
+  costoFleteMxOtros?: number;
   costoManiobras: number;
   costoFleteMx: number;
   costoPermiso: number;
@@ -91,9 +96,9 @@ function costosPorConceptoDe(unidades: ConCostos[]) {
   return unidades.reduce(
     (acc, s) => {
       acc.fleteUSA += s.costoFleteUSA;
-      acc.importacion += s.costoImportacion + (s.costoBondCanada ?? 0);
+      acc.importacion += totalImportacion(s);
       acc.maniobras += s.costoManiobras;
-      acc.fleteMx += s.costoFleteMx;
+      acc.fleteMx += totalFleteMx(s);
       acc.permiso += s.costoPermiso;
       acc.seguro += s.costoSeguro;
       acc.placas += s.costoPlacas;
@@ -209,17 +214,7 @@ export async function getDashboardData() {
   }
 
   const totalCostosActivos = activos.reduce(
-    (acc, s) =>
-      acc +
-      s.costoFleteUSA +
-      s.costoImportacion +
-      s.costoBondCanada +
-      s.costoManiobras +
-      s.costoFleteMx +
-      s.costoPermiso +
-      s.costoSeguro +
-      s.costoPlacas +
-      s.costoRepuveTitulo,
+    (acc, s) => acc + totalCostos(s),
     0
   );
 
@@ -559,11 +554,11 @@ export async function getCostosPromedio2026() {
     ...historico.map((h) => h.costoFleteUSA).filter((v) => v > 0),
   ];
   const importacion = [
-    ...shipments.map((s) => s.costoImportacion + s.costoBondCanada).filter((v) => v > 0),
+    ...shipments.map(totalImportacion).filter((v) => v > 0),
     ...historico.map((h) => h.costoImportacion).filter((v) => v > 0),
   ];
   const fleteMx = [
-    ...shipments.map((s) => s.costoFleteMx).filter((v) => v > 0),
+    ...shipments.map(totalFleteMx).filter((v) => v > 0),
     ...historico.map((h) => h.costoFleteMx).filter((v) => v > 0),
   ];
   const maniobras = shipments.map((s) => s.costoManiobras).filter((v) => v > 0);
@@ -600,6 +595,10 @@ type ShipmentConCategoria = {
   costoFleteUSA: number;
   costoImportacion: number;
   costoBondCanada?: number;
+  costoParkingCruce?: number;
+  costoFleteMxReparacion?: number;
+  costoFleteMxOperador?: number;
+  costoFleteMxOtros?: number;
   costoFleteMx: number;
   costoManiobras: number;
   costoPermiso: number;
@@ -636,14 +635,13 @@ function costosPromedioPorCategoriaDe(shipments: ShipmentConCategoria[]) {
     };
     g.n += 1;
     if (s.costoFleteUSA > 0) g.fleteUSA.push(s.costoFleteUSA);
-    const importacionTotal = s.costoImportacion + (s.costoBondCanada ?? 0);
+    const importacionTotal = totalImportacion(s);
     if (importacionTotal > 0) g.importacion.push(importacionTotal);
-    if (s.costoFleteMx > 0) g.fleteMx.push(s.costoFleteMx);
+    const fleteMxTotal = totalFleteMx(s);
+    if (fleteMxTotal > 0) g.fleteMx.push(fleteMxTotal);
     if (s.costoManiobras > 0) g.maniobras.push(s.costoManiobras);
-    const totalCostos =
-      s.costoFleteUSA + importacionTotal + s.costoFleteMx + s.costoManiobras +
-      s.costoPermiso + s.costoSeguro + s.costoPlacas + s.costoRepuveTitulo;
-    if (totalCostos > 0) g.total.push(totalCostos);
+    const total = totalCostos(s);
+    if (total > 0) g.total.push(total);
     map.set(s.categoria, g);
   }
 
@@ -791,7 +789,7 @@ export async function getVentasServicioLogistico() {
     const conceptos = [
       { label: "Flete USA", costo: s.costoFleteUSA, precio: s.precioFleteUSA },
       { label: "Importación / Aduana", costo: s.costoImportacion, precio: s.precioImportacion },
-      { label: "Flete México", costo: s.costoFleteMx, precio: s.precioFleteMx },
+      { label: "Flete México", costo: totalFleteMx(s), precio: s.precioFleteMx },
       { label: "Permiso", costo: s.costoPermiso, precio: s.precioPermiso },
       { label: "Seguro", costo: s.costoSeguro, precio: s.precioSeguro },
       { label: "Placas", costo: s.costoPlacas, precio: s.precioPlacas },
@@ -854,17 +852,7 @@ export async function getReporteDiario(fecha: Date = new Date()) {
   const entregasHoy = eventos.filter((e) => e.estatusNuevo === "Entregado");
   const totalPagado = ordenesGeneradas.reduce((a, o) => a + o.total, 0);
   const costoTotalUSD = entregasHoy.reduce(
-    (a, e) =>
-      a +
-      e.shipment.costoFleteUSA +
-      e.shipment.costoImportacion +
-      e.shipment.costoBondCanada +
-      e.shipment.costoManiobras +
-      e.shipment.costoFleteMx +
-      e.shipment.costoPermiso +
-      e.shipment.costoSeguro +
-      e.shipment.costoPlacas +
-      e.shipment.costoRepuveTitulo,
+    (a, e) => a + totalCostos(e.shipment),
     0
   );
   // "Costo por concepto" se saca de las ÓRDENES DE PAGO generadas hoy (no de
@@ -913,8 +901,7 @@ export async function getReporteRango(
 
   const totalPagado = ordenes.reduce((a, o) => a + o.total, 0);
   const costoTotalUSD = entregas.reduce(
-    (a, s) =>
-      a + s.costoFleteUSA + s.costoImportacion + s.costoBondCanada + s.costoManiobras + s.costoFleteMx + s.costoPermiso + s.costoSeguro + s.costoPlacas + s.costoRepuveTitulo,
+    (a, s) => a + totalCostos(s),
     0
   );
 

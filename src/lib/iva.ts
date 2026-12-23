@@ -4,7 +4,8 @@ import { redondear2 } from "@/lib/validacion";
 //   - El monto que captura Logística YA incluye IVA: se desglosa hacia atrás.
 //     Ej. 5,000 al 8% → subtotal 4,629.63 + IVA 370.37.
 //   - Una orden de unidad tiene dos secciones con IVA independiente:
-//     Importación (con Bond, Maniobra y Repuve) y Flete México. Flete USA no
+//     Importación (con Permiso/Bond, Maniobra, Repuve y Parking) y Flete México
+//     (con su reparación, operador y otros gastos). Flete USA no
 //     lleva IVA. Una orden general (sin unidad) lleva una sola tasa.
 //   - Escoger tasa es obligatorio en cada sección con monto; "Sin IVA" es una
 //     opción más, así nunca sale una orden sin IVA por olvido.
@@ -19,21 +20,33 @@ export type TasaIva = (typeof TASAS_IVA)[number]["tasa"];
 
 export const etiquetaTasa = (tasa: number) => TASAS_IVA.find((t) => t.tasa === tasa)?.label ?? `${tasa}%`;
 
+// `categoria` y `producto` son los nombres de la lista de productos de Finanzas
+// (ver src/lib/factura.ts).
 export const SECCION_IMPORTACION = {
   titulo: "Importación",
+  categoria: "2. Importación",
   campoTasa: "tasaIvaImportacion",
   rubros: [
-    { check: "incluirImportacion", campo: "costoImportacion", label: "Importación / Aduana" },
-    { check: "incluirBondCanada", campo: "costoBondCanada", label: "Bond/Canadá" },
-    { check: "incluirManiobras", campo: "costoManiobras", label: "Maniobra/Reparación" },
-    { check: "incluirRepuveTitulo", campo: "costoRepuveTitulo", label: "Repuve/Título" },
+    { check: "incluirImportacion", campo: "costoImportacion", label: "Importación / Aduana", producto: "Importación" },
+    // Finanzas pidió que el producto se llame Permiso, para que también sirva
+    // si sale un permiso, impuesto o trámite distinto al bond de Canadá
+    { check: "incluirBondCanada", campo: "costoBondCanada", label: "Permiso (Bond/Canadá)", producto: "Permiso" },
+    { check: "incluirManiobras", campo: "costoManiobras", label: "Maniobra/Reparación", producto: "Maniobra/Reparación" },
+    { check: "incluirRepuveTitulo", campo: "costoRepuveTitulo", label: "Repuve/Título", producto: "Repuve/Título" },
+    { check: "incluirParkingCruce", campo: "costoParkingCruce", label: "Parking/Cruce", producto: "Parking/Cruce" },
   ],
 } as const;
 
 export const SECCION_FLETE_MX = {
   titulo: "Flete México",
+  categoria: "3. Flete MX",
   campoTasa: "tasaIvaFleteMx",
-  rubros: [{ check: "incluirFleteMx", campo: "costoFleteMx", label: "Flete México" }],
+  rubros: [
+    { check: "incluirFleteMx", campo: "costoFleteMx", label: "Flete México", producto: "Flete MX" },
+    { check: "incluirFleteMxReparacion", campo: "costoFleteMxReparacion", label: "Reparación/Refacción MX", producto: "Reparación/Refacción" },
+    { check: "incluirFleteMxOperador", campo: "costoFleteMxOperador", label: "Pago operador MX", producto: "Pago operador" },
+    { check: "incluirFleteMxOtros", campo: "costoFleteMxOtros", label: "Otros gastos MX", producto: "Otros Gastos" },
+  ],
 } as const;
 
 export const CAMPO_TASA_GENERAL = "tasaIvaGeneral";

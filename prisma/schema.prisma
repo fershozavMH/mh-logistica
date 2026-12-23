@@ -68,6 +68,11 @@ model Shipment {
   costoSeguro       Float    @default(0)
   costoPlacas       Float    @default(0)
   costoRepuveTitulo Float    @default(0) // Repuve / Título — trámite de registro vehicular
+  // Conceptos de la lista de productos de Finanzas (ver src/lib/iva.ts)
+  costoParkingCruce      Float @default(0) // Importación: Parking/Cruce
+  costoFleteMxReparacion Float @default(0) // Flete MX: Reparación/Refacción
+  costoFleteMxOperador   Float @default(0) // Flete MX: Pago operador
+  costoFleteMxOtros      Float @default(0) // Flete MX: Otros gastos
   fleteMexAplica    Boolean  @default(true)
 
   // Millas recorridas por el equipo — se captura manualmente (no hay GPS),
@@ -186,6 +191,11 @@ model PaymentOrder {
   costoSeguro       Float    @default(0)
   costoPlacas       Float    @default(0)
   costoRepuveTitulo Float    @default(0)
+  // Conceptos de la lista de productos de Finanzas (ver src/lib/iva.ts)
+  costoParkingCruce      Float @default(0) // Importación: Parking/Cruce
+  costoFleteMxReparacion Float @default(0) // Flete MX: Reparación/Refacción
+  costoFleteMxOperador   Float @default(0) // Flete MX: Pago operador
+  costoFleteMxOtros      Float @default(0) // Flete MX: Otros gastos
   total             Float
 
   // IVA de la orden (ver src/lib/iva.ts). El total YA lo incluye; aquí queda el
