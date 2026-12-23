@@ -2,7 +2,7 @@ import SubmitButton from "@/components/SubmitButton";
 import FotoMini from "@/components/FotoMini";
 import { fotoSrc } from "@/lib/foto-url";
 import Link from "next/link";
-import { Truck, Landmark, Wrench, Ship, Signpost, IdCard, X, MonitorPlay } from "lucide-react";
+import { Truck, Landmark, Wrench, Ship, Signpost, IdCard, Receipt, X, MonitorPlay } from "lucide-react";
 import TopBar from "@/components/TopBar";
 import { Card, CardHeader, EmptyState, StatusBadge, SerieTag, ClockBadge } from "@/components/ui";
 import PrintButton from "@/components/PrintButton";
@@ -13,7 +13,8 @@ import EntregasHoyBanner from "@/components/EntregasHoyBanner";
 import CopyLinkButton from "@/components/CopyLinkButton";
 import IndiceComplejidadCard from "@/components/IndiceComplejidadCard";
 import TiempoPorEtapaCard from "@/components/TiempoPorEtapaCard";
-import { getReporteDiario, getReporteRango } from "@/lib/queries";
+import { hoyNegocio } from "@/lib/fechas";
+import { getReporteDiario, getReporteRango, type resumenPagos } from "@/lib/queries";
 import { formatFecha, formatMXN, coincideBusqueda } from "@/lib/constants";
 import { calcularTimelineEstatus } from "@/lib/ciclo";
 import { analisisMovimientoHoy } from "@/lib/analisis";
@@ -31,11 +32,11 @@ function CostosPorConcepto({
   costos,
   fuente = "ordenes",
 }: {
-  costos: { fleteUSA: number; importacion: number; maniobras: number; fleteMx: number; permiso: number; seguro: number; placas: number; repuveTitulo: number };
+  costos: { fleteUSA: number; importacion: number; maniobras: number; fleteMx: number; permiso: number; seguro: number; placas: number; repuveTitulo: number; generales: number };
   fuente?: "ordenes" | "entregas";
 }) {
   const total =
-    costos.fleteUSA + costos.importacion + costos.maniobras + costos.fleteMx + costos.permiso + costos.seguro + costos.placas + costos.repuveTitulo;
+    costos.fleteUSA + costos.importacion + costos.maniobras + costos.fleteMx + costos.permiso + costos.seguro + costos.placas + costos.repuveTitulo + costos.generales;
   const conceptos = [
     { label: "Flete USA", value: costos.fleteUSA, icon: Truck },
     { label: "Importación / Aduana", value: costos.importacion, icon: Landmark },
@@ -45,6 +46,7 @@ function CostosPorConcepto({
     { label: "Seguro", value: costos.seguro, icon: Signpost },
     { label: "Placas", value: costos.placas, icon: Signpost },
     { label: "Repuve/Título", value: costos.repuveTitulo, icon: IdCard },
+    { label: "Gastos generales (sin unidad)", value: costos.generales, icon: Receipt },
   ];
   return (
     <Card>
@@ -52,7 +54,7 @@ function CostosPorConcepto({
         title="Costo por concepto"
         subtitle={
           fuente === "ordenes"
-            ? "De las órdenes de pago generadas en este periodo"
+            ? "De las órdenes de pago generadas en este periodo, sin las canceladas"
             : "De las unidades entregadas en este periodo (no hay órdenes de pago capturadas en la app para este periodo)"
         }
       />
@@ -67,6 +69,39 @@ function CostosPorConcepto({
         <div className="rounded-lg border border-brand-navy bg-brand-navy/5 p-3">
           <p className="text-lg font-semibold text-ink-primary">{formatMXN(total)}</p>
           <p className="text-xs text-ink-muted mt-0.5">Total</p>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function EstadoPagos({ pagos }: { pagos: ReturnType<typeof resumenPagos> }) {
+  const plural = (n: number) => `${n} ${n === 1 ? "orden" : "órdenes"}`;
+  return (
+    <Card>
+      <CardHeader
+        title="Estado de los pagos"
+        subtitle="De las órdenes generadas en el periodo. Pagada = Finanzas confirmó el pago en el ERP o se marcó a mano"
+      />
+      <div className="p-5 grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div>
+          <p className="text-2xl font-semibold text-ink-primary">{formatMXN(pagos.pagadas.monto)}</p>
+          <p className="text-xs text-ink-muted">Pagado ({plural(pagos.pagadas.n)})</p>
+        </div>
+        <div>
+          <p className="text-2xl font-semibold text-ink-primary">{formatMXN(pagos.pendientes.monto)}</p>
+          <p className="text-xs text-ink-muted">Pendiente de pago ({plural(pagos.pendientes.n)})</p>
+        </div>
+        <div>
+          <p className="text-2xl font-semibold text-ink-primary">{formatMXN(pagos.iva)}</p>
+          <p className="text-xs text-ink-muted">
+            IVA incluido en lo solicitado
+            {pagos.sinDesgloseIva > 0 && ` (${plural(pagos.sinDesgloseIva)} sin desglose, anteriores al IVA)`}
+          </p>
+        </div>
+        <div>
+          <p className="text-2xl font-semibold text-ink-primary">{pagos.canceladas.n}</p>
+          <p className="text-xs text-ink-muted">Canceladas ({formatMXN(pagos.canceladas.monto)}, no suman arriba)</p>
         </div>
       </div>
     </Card>
@@ -575,7 +610,7 @@ export default async function ReportesPage({
     ? [filtro.categoria && etiquetaCategoria(filtro.categoria), filtro.subcategoria].filter(Boolean).join(" / ")
     : null;
   const soloLectura = await esSoloLectura();
-  const hoy = new Date();
+  const hoy = hoyNegocio();
 
   const semanaInicio = semana ? startOfWeek(new Date(`${semana}T12:00:00Z`)) : startOfWeek(hoy);
   const semanaFin = endOfWeek(semanaInicio);
@@ -593,7 +628,7 @@ export default async function ReportesPage({
   const anioInicio = new Date(Date.UTC(anioSel, 0, 1));
   const anioFin = new Date(Date.UTC(anioSel, 11, 31, 23, 59, 59, 999));
 
-  const diario = await getReporteDiario(hoy);
+  const diario = vista === "diario" ? await getReporteDiario() : null;
   const semanal = vista === "semanal" ? await getReporteRango(semanaInicio, semanaFin, filtro) : null;
   const mensual = vista === "mensual" ? await getReporteRango(mesInicio, mesFin, filtro) : null;
   const anual = vista === "anual" ? await getReporteRango(anioInicio, anioFin, filtro) : null;
@@ -754,7 +789,7 @@ export default async function ReportesPage({
           </form>
         )}
 
-        {vista === "diario" && (
+        {diario && (
           <>
             <Card className="border-l-4 border-l-brand-orange-500">
               <div className="p-5">
@@ -1029,6 +1064,8 @@ export default async function ReportesPage({
             </Card>
 
             <CostosPorConcepto costos={activo.costosPorConcepto} fuente={activo.costosPorConceptoFuente} />
+
+            <EstadoPagos pagos={activo.pagos} />
 
             {tiemposCotizacion && <TiempoParaCotizar t={tiemposCotizacion} periodo={textoPeriodo} filtro={textoFiltro} />}
 

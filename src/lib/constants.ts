@@ -1,3 +1,4 @@
+import { diaCalendario } from "@/lib/fechas";
 // Catálogo central de estatus, usuarios y colores de la app.
 // Cambiar aquí se refleja en todo el sistema (tablero, mapa, reportes).
 
@@ -396,11 +397,13 @@ export function formatHora(date: Date | string | null | undefined): string {
 export function formatFecha(date: Date | string | null | undefined): string {
   if (!date) return "—";
   const d = typeof date === "string" ? new Date(date) : date;
+  // el día en Baja California, sin importar la zona del servidor o del navegador
   return new Intl.DateTimeFormat("es-MX", {
     day: "2-digit",
     month: "short",
     year: "numeric",
-  }).format(d);
+    timeZone: "UTC",
+  }).format(diaCalendario(d));
 }
 
 // Buscador genérico (serie, cliente, equipo...): compara sin mayúsculas ni
