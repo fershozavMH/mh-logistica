@@ -21,12 +21,15 @@ const fecha = (d: Date | null | undefined) =>
     : "nunca";
 
 // Rangos del semáforo de importación por categoría y subcategoría del ERP, y
-// por frontera cuando el costo cambia según por dónde cruza (los define Jaime con el histórico; los captura el administrador). Junto a
-// cada uno se ve el promedio real de los últimos 3 meses y un rango sugerido.
+// por frontera cuando el costo cambia según por dónde cruza. Los define
+// Logística con el histórico y los ajusta ahí mismo (rol operación); el
+// catálogo de categorías solo lo sincroniza el administrador. Junto a cada uno
+// se ve el promedio real de los últimos 3 meses y un rango sugerido.
 export default async function SemaforoPage({ searchParams }: { searchParams: Promise<{ sync?: string; n?: string }> }) {
   const sesion = await getSesion();
   if (!sesion) redirect("/login");
   const admin = sesion.rol === "total";
+  const puedeEditar = sesion.rol !== "lectura";
   const q = await searchParams;
 
   const [subcategorias, rangos, historico, estado] = await Promise.all([
@@ -131,7 +134,7 @@ export default async function SemaforoPage({ searchParams }: { searchParams: Pro
           ))}
         </td>
         <td className="px-3 py-2 space-y-1.5">
-          {admin ? (
+          {puedeEditar ? (
             <>
               {propios.map((r) => (
                 <FormRango key={`${r.id}-${r.verdeDesde}-${r.verdeHasta}-${r.amarilloHasta}`} categoria={categoria} sub={sub} rango={r} />
