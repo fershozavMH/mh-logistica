@@ -699,10 +699,12 @@ model RangoImportacion {
   id             String   @id @default(cuid())
   categoria      String
   subcategoria   String   @default("")
+  frontera       String   @default("") // aduana de la unidad; "" = todas
+  verdeDesde     Float? // piso del promedio: abajo avisa, pero sigue en verde
   verdeHasta     Float
   amarilloHasta  Float
   actualizadoPor String?
   actualizadoAt  DateTime @updatedAt
 
-  @@unique([categoria, subcategoria])
+  @@unique([categoria, subcategoria, frontera])
 }

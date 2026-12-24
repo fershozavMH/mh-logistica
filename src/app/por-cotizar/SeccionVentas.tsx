@@ -7,6 +7,9 @@ import { prisma } from "@/lib/prisma";
 import { formatFecha } from "@/lib/constants";
 import { BarraDescartar, BotonDescartar, CasillaDescartar, Clasificacion } from "./Limpieza";
 import type { Catalogo, Subcategoria } from "@/lib/categorias";
+import { referenciaImportacion } from "@/lib/categorias-server";
+import type { Rango } from "@/lib/semaforo";
+import type { ReferenciaImportacion } from "@/components/AvisoRangoImportacion";
 
 // Solicitudes que manda Ventas desde el ERP: cuánto cuesta llevar un equipo a
 // un cliente. Logística captura costo real y precio sugerido por concepto.
@@ -79,7 +82,7 @@ function Datos({ s, conFoto }: { s: SolicitudVenta; conFoto: boolean }) {
   );
 }
 
-function Formulario({ s }: { s: SolicitudVenta }) {
+function Formulario({ s, referencia }: { s: SolicitudVenta; referencia: ReferenciaImportacion }) {
   return (
     <FormEstimacionVenta
       id={s.id}
@@ -96,6 +99,7 @@ function Formulario({ s }: { s: SolicitudVenta }) {
       estimada={s.estatus === "Estimada"}
       estimarFleteMX={s.estimarFleteMX}
       accion={capturarEstimacionVenta}
+      referencia={referencia}
     />
   );
 }
@@ -121,13 +125,16 @@ export default async function SeccionVentas({
   soloLectura,
   catalogo,
   subcategorias,
+  rangos,
 }: {
   solicitudes: SolicitudVenta[];
   soloLectura: boolean;
   catalogo: Catalogo;
   subcategorias: Subcategoria[];
+  rangos: Rango[];
 }) {
   const extras = { catalogo, subcategorias, soloLectura };
+  const referencia = (s: SolicitudVenta) => referenciaImportacion({ ...s, aduana: s.ciudadImportacion }, catalogo, rangos);
   const idsConFoto = await getIdsConFoto();
   const pendientes = solicitudes.filter((s) => s.estatus === "Pendiente");
   const estimadas = solicitudes.filter((s) => s.estatus === "Estimada");
@@ -149,7 +156,7 @@ export default async function SeccionVentas({
                 <Encabezado s={s} extras={extras} />
                 {s.estimadoAt && <Pill tone="orange">Reabierta por Ventas</Pill>}
                 <Datos s={s} conFoto={idsConFoto.has(s.id)} />
-                {!soloLectura && <Formulario s={s} />}
+                {!soloLectura && <Formulario s={s} referencia={referencia(s)} />}
               </div>
             ))}
           </div>
@@ -202,7 +209,7 @@ export default async function SeccionVentas({
                         <span className="hidden group-open:inline">Cancelar corrección</span>
                       </summary>
                       <div className="pt-3">
-                        <Formulario s={s} />
+                        <Formulario s={s} referencia={referencia(s)} />
                       </div>
                     </details>
                   )}

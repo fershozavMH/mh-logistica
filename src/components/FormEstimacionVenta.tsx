@@ -1,5 +1,6 @@
 "use client";
 
+import AvisoRangoImportacion, { type ReferenciaImportacion } from "@/components/AvisoRangoImportacion";
 import SubmitButton from "@/components/SubmitButton";
 import { MAX_COMENTARIOS_COTIZACION } from "@/lib/constants";
 
@@ -37,6 +38,7 @@ export default function FormEstimacionVenta({
   estimada,
   estimarFleteMX,
   accion,
+  referencia,
 }: {
   id: string;
   cliente: string;
@@ -46,6 +48,7 @@ export default function FormEstimacionVenta({
   // false = Ventas no pidió flete MX en el ERP: no se muestra ni se captura
   estimarFleteMX: boolean;
   accion: (formData: FormData) => Promise<void>;
+  referencia: ReferenciaImportacion; // semáforo de importación (solo avisa)
 }) {
   const conceptos = CONCEPTOS.filter((c) => estimarFleteMX || c.clave !== "FleteMX");
   return (
@@ -117,6 +120,7 @@ export default function FormEstimacionVenta({
           </tbody>
         </table>
       </div>
+      <AvisoRangoImportacion campo="costoImportacion" referencia={referencia} />
       <label className="flex max-w-xl flex-col gap-1 text-sm">
         <span className="text-ink-secondary">
           Comentarios <span className="text-ink-muted">(opcional, solo se ven en MH Logística)</span>

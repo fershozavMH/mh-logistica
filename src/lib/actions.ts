@@ -13,7 +13,7 @@ import { PREFIJO_PROVEEDOR_LOGISTICA } from "@/lib/proveedores";
 import { redondear2 } from "@/lib/validacion";
 import { CAMPO_TASA_GENERAL, SECCION_FLETE_MX, SECCION_IMPORTACION, etiquetaTasa, resolverSeccionIva } from "@/lib/iva";
 import { clasificarCon, getRangos } from "@/lib/categorias-server";
-import { buscarRango, evaluar, textoRango } from "@/lib/semaforo";
+import { bajoPromedio, buscarRango, evaluar, textoBajoPromedio, textoRango } from "@/lib/semaforo";
 import { CONCEPTO_MONTO_PREVIO, ESTATUS_PAGO, FLETE_USA_SLOTS, FORMA_PAGO, gastoFleteUSAPerteneceASlot, MAX_COMENTARIOS_COTIZACION, type FormaPago } from "@/lib/constants";
 
 // Barrera real de seguridad para el acceso de "solo lectura" (Dirección): el
@@ -757,7 +757,7 @@ export async function generarOrdenDePago(shipmentId: string, formData: FormData)
   const tipoCambio = tipoCambioTexto ? num(formData, "tipoCambio") : null;
 
   // Semáforo de importación: se compara el costo de importación de la unidad
-  // (USD, sin Bond/Canadá) contra el rango de su categoría/subcategoría. En
+  // (USD, sin Bond/Canadá) contra el rango de su categoría/subcategoría y frontera. En
   // rojo no se genera la orden sin justificación.
   let semaforo: {
     semaforoImportacion: string;
@@ -767,7 +767,7 @@ export async function generarOrdenDePago(shipmentId: string, formData: FormData)
   } | null = null;
   if (montos.costoImportacion > 0) {
     const clase = await clasificarCon({ categoria: s.categoria, subcategoria: s.subcategoria });
-    const rango = buscarRango(await getRangos(), clase.categoria, clase.subcategoria);
+    const rango = buscarRango(await getRangos(), clase.categoria, clase.subcategoria, s.aduana);
     const montoUSD = shipmentActualizado.costoImportacion;
     const color = evaluar(montoUSD, rango);
     const justificacion = (str(formData, "justificacionSemaforo") ?? "").slice(0, 1000) || null;
@@ -779,7 +779,7 @@ export async function generarOrdenDePago(shipmentId: string, formData: FormData)
     semaforo = {
       semaforoImportacion: color,
       semaforoMontoUSD: montoUSD,
-      semaforoRango: rango ? textoRango(rango) : null,
+      semaforoRango: rango ? `${textoRango(rango)}${bajoPromedio(montoUSD, rango) ? ` · ${textoBajoPromedio(rango)}` : ""}` : null,
       justificacionSemaforo: color === "verde" ? null : justificacion,
     };
   }

@@ -1,5 +1,6 @@
 "use client";
 
+import AvisoRangoImportacion, { type ReferenciaImportacion } from "@/components/AvisoRangoImportacion";
 import SubmitButton from "@/components/SubmitButton";
 
 // Formulario de "Por cotizar": captura flete USA, importación y flete MX
@@ -32,6 +33,7 @@ export default function FormEstimacion({
   fleteMX,
   estimada,
   accion,
+  referencia,
 }: {
   id: string;
   equipo: string;
@@ -40,6 +42,7 @@ export default function FormEstimacion({
   fleteMX: number | null;
   estimada: boolean;
   accion: (formData: FormData) => Promise<void>;
+  referencia: ReferenciaImportacion; // semáforo de importación (solo avisa)
 }) {
   return (
     <form
@@ -116,6 +119,7 @@ export default function FormEstimacion({
       >
         {estimada ? "Guardar corrección y enviar" : "Actualizar y enviar"}
       </SubmitButton>
+      <AvisoRangoImportacion campo="estImportacion" referencia={referencia} />
     </form>
   );
 }
