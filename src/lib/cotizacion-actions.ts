@@ -105,8 +105,10 @@ export async function actualizarCatalogoCategorias() {
 
 // Guarda (o borra, si los dos montos quedan vacíos) el rango de una
 // categoría o subcategoría, en una frontera o en todas ("").
+// Lo pueden hacer los usuarios de operación (Logística ajusta sus topes); cada
+// cambio queda en la bitácora.
 export async function guardarRangoImportacion(formData: FormData) {
-  const sesion = await sesionAdmin();
+  const sesion = await sesionConEscritura();
   const categoria = String(formData.get("categoria") ?? "");
   const subcategoria = String(formData.get("subcategoria") ?? "").trim();
   const frontera = String(formData.get("frontera") ?? "");
