@@ -7,10 +7,12 @@ import { prisma } from "@/lib/prisma";
 import { getEstadoCategorias } from "@/lib/erp";
 import { getSubcategorias, getHistoricoImportacion } from "@/lib/categorias-server";
 import { agruparPorCategoria, CATEGORIAS_ERP, etiquetaCategoria, normalizar } from "@/lib/categorias";
-import { sugerirRango } from "@/lib/semaforo";
+import { FRONTERAS, sugerirRango } from "@/lib/semaforo";
 import { actualizarCatalogoCategorias, guardarRangoImportacion } from "@/lib/cotizacion-actions";
 
 export const dynamic = "force-dynamic";
+
+const TODAS = "Todas las fronteras";
 
 const usd = (n: number | null | undefined) => (n == null ? "—" : `$${n.toLocaleString("es-MX", { maximumFractionDigits: 0 })}`);
 const fecha = (d: Date | null | undefined) =>
@@ -18,8 +20,8 @@ const fecha = (d: Date | null | undefined) =>
     ? new Intl.DateTimeFormat("es-MX", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Hermosillo" }).format(d)
     : "nunca";
 
-// Rangos del semáforo de importación por categoría y subcategoría del ERP
-// (los define Jaime con el histórico; los captura el administrador). Junto a
+// Rangos del semáforo de importación por categoría y subcategoría del ERP, y
+// por frontera cuando el costo cambia según por dónde cruza (los define Jaime con el histórico; los captura el administrador). Junto a
 // cada uno se ve el promedio real de los últimos 3 meses y un rango sugerido.
 export default async function SemaforoPage({ searchParams }: { searchParams: Promise<{ sync?: string; n?: string }> }) {
   const sesion = await getSesion();
@@ -38,58 +40,110 @@ export default async function SemaforoPage({ searchParams }: { searchParams: Pro
     ...CATEGORIAS_ERP.map((c) => grupos.find((g) => g.categoria === c) ?? { categoria: c, subcategorias: [] as string[] }),
     ...grupos.filter((g) => !(CATEGORIAS_ERP as readonly string[]).includes(g.categoria)),
   ];
-  const rangoDe = (categoria: string, sub: string) => rangos.find((r) => r.categoria === categoria && r.subcategoria === sub);
-  const montosDe = (categoria: string, sub: string) =>
-    historico.filter((h) => h.categoria === categoria && (!sub || normalizar(h.subcategoria) === normalizar(sub))).map((h) => h.monto);
+  const rangosDe = (categoria: string, sub: string) =>
+    rangos
+      .filter((r) => r.categoria === categoria && normalizar(r.subcategoria) === normalizar(sub))
+      .sort((a, b) => a.frontera.localeCompare(b.frontera));
+  const montosDe = (categoria: string, sub: string, frontera: string) =>
+    historico
+      .filter(
+        (h) =>
+          h.categoria === categoria &&
+          (!sub || normalizar(h.subcategoria) === normalizar(sub)) &&
+          (!frontera || h.frontera === frontera)
+      )
+      .map((h) => h.monto);
+
+  const Historico = ({ categoria, sub, frontera }: { categoria: string; sub: string; frontera: string }) => {
+    const sugerido = sugerirRango(montosDe(categoria, sub, frontera));
+    return (
+      <p>
+        {frontera && <span className="text-ink-secondary">{frontera}: </span>}
+        {sugerido
+          ? `${sugerido.n} u · prom. ${usd(sugerido.promedio)} · sugerido ${usd(sugerido.verdeHasta)} / ${usd(sugerido.amarilloHasta)}`
+          : "sin datos"}
+      </p>
+    );
+  };
+
+  // Un rango ya capturado (frontera fija) o el renglón para agregar otro, donde
+  // se escoge la frontera entre las que faltan.
+  const FormRango = ({ categoria, sub, rango, libres }: { categoria: string; sub: string; rango?: (typeof rangos)[number]; libres?: string[] }) => (
+    <form action={guardarRangoImportacion} className="flex items-center gap-2">
+      <input type="hidden" name="categoria" value={categoria} />
+      <input type="hidden" name="subcategoria" value={rango?.subcategoria ?? sub} />
+      {rango ? (
+        <>
+          <input type="hidden" name="frontera" value={rango.frontera} />
+          <span className="w-36 text-xs text-ink-secondary">{rango.frontera || TODAS}</span>
+        </>
+      ) : (
+        <select name="frontera" aria-label="Frontera" className="w-36 rounded-md border border-border px-1 py-1 text-xs">
+          {libres?.map((f) => (
+            <option key={f} value={f}>
+              {f || TODAS}
+            </option>
+          ))}
+        </select>
+      )}
+      <input
+        name="verdeDesde"
+        inputMode="decimal"
+        defaultValue={rango?.verdeDesde ?? ""}
+        placeholder="Promedio desde"
+        aria-label="Promedio desde (USD, opcional)"
+        className="w-32 rounded-md border border-border px-2 py-1 text-right text-sm"
+      />
+      <input
+        name="verdeHasta"
+        inputMode="decimal"
+        defaultValue={rango?.verdeHasta ?? ""}
+        placeholder="Verde hasta"
+        aria-label="Verde hasta (USD)"
+        className="w-28 rounded-md border border-green-300 px-2 py-1 text-right text-sm"
+      />
+      <input
+        name="amarilloHasta"
+        inputMode="decimal"
+        defaultValue={rango?.amarilloHasta ?? ""}
+        placeholder="Amarillo hasta"
+        aria-label="Amarillo hasta (USD)"
+        className="w-28 rounded-md border border-yellow-300 px-2 py-1 text-right text-sm"
+      />
+      <SubmitButton pendingText="…" className="rounded-md border border-border px-2 py-1 text-xs hover:bg-surface-muted">
+        {rango ? "Guardar" : "Agregar"}
+      </SubmitButton>
+    </form>
+  );
 
   const Fila = ({ categoria, sub }: { categoria: string; sub: string }) => {
-    const r = rangoDe(categoria, sub);
-    const sugerido = sugerirRango(montosDe(categoria, sub));
+    const propios = rangosDe(categoria, sub);
+    const libres = ["", ...FRONTERAS].filter((f) => !propios.some((r) => r.frontera === f));
+    const fronterasPropias = propios.map((r) => r.frontera).filter(Boolean);
     return (
-      <tr className="border-b border-border last:border-0">
+      <tr className="border-b border-border last:border-0 align-top">
         <td className={`px-5 py-2 ${sub ? "pl-10 text-ink-secondary" : "font-medium text-ink-primary"}`}>
           {sub || `${etiquetaCategoria(categoria)} (toda la categoría)`}
         </td>
         <td className="px-3 py-2 text-xs text-ink-muted whitespace-nowrap">
-          {sugerido ? (
-            <>
-              {sugerido.n} u · prom. {usd(sugerido.promedio)}
-              <br />
-              sugerido {usd(sugerido.verdeHasta)} / {usd(sugerido.amarilloHasta)}
-            </>
-          ) : (
-            "sin datos"
-          )}
+          {(fronterasPropias.length > 0 ? fronterasPropias : [""]).map((f) => (
+            <Historico key={f} categoria={categoria} sub={sub} frontera={f} />
+          ))}
         </td>
-        <td className="px-3 py-2">
+        <td className="px-3 py-2 space-y-1.5">
           {admin ? (
-            <form action={guardarRangoImportacion} className="flex items-center gap-2">
-              <input type="hidden" name="categoria" value={categoria} />
-              <input type="hidden" name="subcategoria" value={sub} />
-              <input
-                name="verdeHasta"
-                inputMode="decimal"
-                defaultValue={r?.verdeHasta ?? ""}
-                placeholder="Verde hasta"
-                aria-label="Verde hasta (USD)"
-                className="w-28 rounded-md border border-green-300 px-2 py-1 text-right text-sm"
-              />
-              <input
-                name="amarilloHasta"
-                inputMode="decimal"
-                defaultValue={r?.amarilloHasta ?? ""}
-                placeholder="Amarillo hasta"
-                aria-label="Amarillo hasta (USD)"
-                className="w-28 rounded-md border border-yellow-300 px-2 py-1 text-right text-sm"
-              />
-              <SubmitButton pendingText="…" className="rounded-md border border-border px-2 py-1 text-xs hover:bg-surface-muted">
-                Guardar
-              </SubmitButton>
-            </form>
-          ) : r ? (
-            <span className="text-sm">
-              verde hasta {usd(r.verdeHasta)} · amarillo hasta {usd(r.amarilloHasta)}
-            </span>
+            <>
+              {propios.map((r) => (
+                <FormRango key={`${r.id}-${r.verdeDesde}-${r.verdeHasta}-${r.amarilloHasta}`} categoria={categoria} sub={sub} rango={r} />
+              ))}
+              {libres.length > 0 && <FormRango key={libres.join()} categoria={categoria} sub={sub} libres={libres} />}
+            </>
+          ) : propios.length > 0 ? (
+            propios.map((r) => (
+              <p key={r.id} className="text-sm">
+                {r.frontera || TODAS}: {r.verdeDesde != null && `promedio desde ${usd(r.verdeDesde)} · `}verde hasta {usd(r.verdeHasta)} · amarillo hasta {usd(r.amarilloHasta)}
+              </p>
+            ))
           ) : (
             <span className="text-xs text-ink-muted">{sub ? "usa el de la categoría" : "sin rango"}</span>
           )}
@@ -100,7 +154,7 @@ export default async function SemaforoPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <TopBar title="Semáforo de importación" subtitle="Rangos de costo de importación (USD) por categoría y subcategoría del ERP" />
+      <TopBar title="Semáforo de importación" subtitle="Rangos de costo de importación (USD) por categoría, subcategoría del ERP y frontera" />
       <main className="flex-1 overflow-y-auto p-4 md:p-8 space-y-6">
         <Card>
           <CardHeader
@@ -109,14 +163,16 @@ export default async function SemaforoPage({ searchParams }: { searchParams: Pro
           />
           <div className="p-5 text-sm text-ink-secondary space-y-1">
             <p>
-              <span className="inline-block h-2.5 w-2.5 rounded-full bg-green-500 mr-1" /> Verde: hasta el primer monto.{" "}
-              <span className="inline-block h-2.5 w-2.5 rounded-full bg-yellow-400 mx-1" /> Amarillo: hasta el segundo (avisa).{" "}
-              <span className="inline-block h-2.5 w-2.5 rounded-full bg-red-500 mx-1" /> Rojo: arriba del segundo, pide justificación
+              <span className="inline-block h-2.5 w-2.5 rounded-full bg-green-500 mr-1" /> Verde: hasta el tope del promedio.{" "}
+              <span className="inline-block h-2.5 w-2.5 rounded-full bg-yellow-400 mx-1" /> Amarillo: hasta el último monto (avisa).{" "}
+              <span className="inline-block h-2.5 w-2.5 rounded-full bg-red-500 mx-1" /> Rojo: arriba de ese, pide justificación
               obligatoria.
             </p>
             <p>
-              Si la subcategoría no tiene rango propio se usa el de la categoría. Sin rango o sin categoría queda &quot;sin
-              referencia&quot; y no bloquea. Deja los dos montos vacíos y guarda para quitar un rango.
+              La frontera sale de la aduana de la unidad: gana el rango de esa frontera y, si no hay, el de todas las fronteras. Si
+              la subcategoría no tiene rango propio se usa el de la categoría. Sin rango o sin categoría queda &quot;sin
+              referencia&quot; y no bloquea. &quot;Promedio desde&quot; es opcional: abajo de ese monto
+              sigue en verde, pero avisa que viene más barato que el promedio. Deja los montos vacíos y guarda para quitar un rango.
             </p>
             <p className="text-xs text-ink-muted">
               El sugerido sale de las unidades con orden de importación de los últimos 3 meses: verde = promedio + ½ desviación,

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useCostoSincronizado } from "@/components/CostosSync";
-import { evaluar, ETIQUETA_SEMAFORO, type ColorSemaforo, type Rango } from "@/lib/semaforo";
+import { bajoPromedio, evaluar, textoBajoPromedio, ETIQUETA_SEMAFORO, type ColorSemaforo, type Rango } from "@/lib/semaforo";
 
 const ESTILO: Record<ColorSemaforo, { punto: string; caja: string }> = {
   verde: { punto: "bg-green-500", caja: "border-green-200 bg-green-50 text-green-800" },
@@ -20,9 +20,11 @@ const usd = (n: number) => n.toLocaleString("es-MX", { maximumFractionDigits: 0 
 export default function SemaforoImportacion({
   rango,
   clasificacion,
+  motivo,
 }: {
   rango: Rango | null;
   clasificacion: string;
+  motivo: string; // por qué no hay rango, si no lo hay
 }) {
   const monto = useCostoSincronizado("costoImportacion");
   const ref = useRef<HTMLDivElement>(null);
@@ -50,9 +52,12 @@ export default function SemaforoImportacion({
         </p>
         <p className="text-xs mt-0.5">
           {rango
-            ? `${clasificacion} · verde hasta $${usd(rango.verdeHasta)} · amarillo hasta $${usd(rango.amarilloHasta)} USD`
-            : `${clasificacion} · sin rango capturado para esta categoría`}
+            ? `${clasificacion}${rango.frontera ? ` · ${rango.frontera}` : ""} · verde hasta $${usd(rango.verdeHasta)} · amarillo hasta $${usd(rango.amarilloHasta)} USD`
+            : `${clasificacion} · ${motivo}`}
         </p>
+        {rango && bajoPromedio(monto, rango) && (
+          <p className="mt-1 text-xs font-medium text-blue-700">{textoBajoPromedio(rango)}. Revisa que no falte nada.</p>
+        )}
         {(color === "rojo" || color === "amarillo") && (
           <label className="mt-2 flex flex-col gap-1">
             <span className="text-xs">

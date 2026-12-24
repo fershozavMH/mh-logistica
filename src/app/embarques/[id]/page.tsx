@@ -24,7 +24,7 @@ import SeccionIva from "@/components/SeccionIva";
 import { SECCION_FLETE_MX, SECCION_IMPORTACION } from "@/lib/iva";
 import { getSubcategorias, clasificarCon, getRangos } from "@/lib/categorias-server";
 import { etiquetaCategoria } from "@/lib/categorias";
-import { buscarRango } from "@/lib/semaforo";
+import { buscarRango, motivoSinRango } from "@/lib/semaforo";
 import { getShipment, getProveedores } from "@/lib/queries";
 import { esSoloLectura } from "@/lib/auth-server";
 import { sincronizarProveedores, getOpcionesProveedores, getEstadoProveedores } from "@/lib/erp";
@@ -84,7 +84,7 @@ export default async function EmbarqueDetallePage({ params }: { params: Promise<
     clasificarCon({ categoria: shipment.categoria, subcategoria: shipment.subcategoria }),
     getRangos(),
   ]);
-  const rangoImportacion = buscarRango(rangos, clase.categoria, clase.subcategoria);
+  const rangoImportacion = buscarRango(rangos, clase.categoria, clase.subcategoria, shipment.aduana);
   const textoClasificacion = clase.categoria
     ? [etiquetaCategoria(clase.categoria), clase.subcategoria].filter(Boolean).join(" / ")
     : "Sin categoría del ERP";
@@ -674,7 +674,11 @@ export default async function EmbarqueDetallePage({ params }: { params: Promise<
                       .map((c) => (
                         <RubroOrden key={c.check} {...c} />
                       ))}
-                    <SemaforoImportacion rango={rangoImportacion} clasificacion={textoClasificacion} />
+                    <SemaforoImportacion
+                      rango={rangoImportacion}
+                      clasificacion={textoClasificacion}
+                      motivo={motivoSinRango(rangos, clase.categoria, clase.subcategoria, shipment.aduana)}
+                    />
                     <SeccionIva
                       name={SECCION_IMPORTACION.campoTasa}
                       titulo={SECCION_IMPORTACION.titulo}

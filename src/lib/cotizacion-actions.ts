@@ -7,7 +7,7 @@ import { getSesion } from "@/lib/auth-server";
 import { registrarAuditoria } from "@/lib/audit";
 import { sincronizarCategorias } from "@/lib/erp";
 import { CATEGORIAS_ERP } from "@/lib/categorias";
-import { validarRango } from "@/lib/semaforo";
+import { FRONTERAS, validarRango } from "@/lib/semaforo";
 
 // Acciones de la junta del 16-dic-2026: descartar solicitudes de prueba,
 // clasificar por subcategoría, catálogo de categorías y rangos del semáforo.
@@ -104,12 +104,14 @@ export async function actualizarCatalogoCategorias() {
 }
 
 // Guarda (o borra, si los dos montos quedan vacíos) el rango de una
-// categoría o subcategoría.
+// categoría o subcategoría, en una frontera o en todas ("").
 export async function guardarRangoImportacion(formData: FormData) {
   const sesion = await sesionAdmin();
   const categoria = String(formData.get("categoria") ?? "");
   const subcategoria = String(formData.get("subcategoria") ?? "").trim();
+  const frontera = String(formData.get("frontera") ?? "");
   if (!(CATEGORIAS_ERP as readonly string[]).includes(categoria)) throw new Error("Categoría inválida.");
+  if (frontera && !(FRONTERAS as readonly string[]).includes(frontera)) throw new Error("Frontera inválida.");
   if (subcategoria && !(await prisma.subcategoriaEquipo.findUnique({ where: { nombre: subcategoria } }))) {
     throw new Error("Esa subcategoría no está en el catálogo.");
   }
@@ -117,27 +119,29 @@ export async function guardarRangoImportacion(formData: FormData) {
     const t = String(formData.get(k) ?? "").replace(/[^0-9.]/g, "");
     return t === "" ? NaN : Number(t);
   };
+  const desde = leer("verdeDesde");
+  const verdeDesde = Number.isNaN(desde) ? null : desde;
   const verde = leer("verdeHasta");
   const amarillo = leer("amarilloHasta");
-  const llave = { categoria_subcategoria: { categoria, subcategoria } };
+  const llave = { categoria_subcategoria_frontera: { categoria, subcategoria, frontera } };
 
   if (Number.isNaN(verde) && Number.isNaN(amarillo)) {
-    await prisma.rangoImportacion.deleteMany({ where: { categoria, subcategoria } });
+    await prisma.rangoImportacion.deleteMany({ where: { categoria, subcategoria, frontera } });
   } else {
-    const error = validarRango(verde, amarillo);
+    const error = validarRango(verdeDesde, verde, amarillo);
     if (error) throw new Error(error);
     await prisma.rangoImportacion.upsert({
       where: llave,
-      create: { categoria, subcategoria, verdeHasta: verde, amarilloHasta: amarillo, actualizadoPor: sesion.nombre },
-      update: { verdeHasta: verde, amarilloHasta: amarillo, actualizadoPor: sesion.nombre },
+      create: { categoria, subcategoria, frontera, verdeDesde, verdeHasta: verde, amarilloHasta: amarillo, actualizadoPor: sesion.nombre },
+      update: { verdeDesde, verdeHasta: verde, amarilloHasta: amarillo, actualizadoPor: sesion.nombre },
     });
   }
   await registrarAuditoria({
     accion: "semaforo.rango",
     entidad: "RangoImportacion",
-    entidadId: `${categoria}/${subcategoria || "*"}`,
+    entidadId: `${categoria}/${subcategoria || "*"}/${frontera || "*"}`,
     usuario: `${sesion.nombre} <${sesion.email}>`,
-    detalle: Number.isNaN(verde) && Number.isNaN(amarillo) ? "borrado" : `verde ≤ ${verde} · amarillo ≤ ${amarillo}`,
+    detalle: Number.isNaN(verde) && Number.isNaN(amarillo) ? "borrado" : `${verdeDesde === null ? "" : `promedio desde ${verdeDesde} · `}verde ≤ ${verde} · amarillo ≤ ${amarillo}`,
   });
   revalidatePath("/semaforo");
 }

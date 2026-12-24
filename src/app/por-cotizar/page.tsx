@@ -2,6 +2,7 @@ import { ClipboardList, Clock, CheckCircle2, MapPin, CalendarDays } from "lucide
 import TopBar from "@/components/TopBar";
 import { Card, CardHeader, EmptyState, StatCard, Pill } from "@/components/ui";
 import FormEstimacion from "@/components/FormEstimacion";
+import type { ReferenciaImportacion } from "@/components/AvisoRangoImportacion";
 import SubmitButton from "@/components/SubmitButton";
 import { capturarEstimacion, reenviarEstimacion } from "@/lib/actions";
 import { prisma } from "@/lib/prisma";
@@ -9,7 +10,7 @@ import { esSoloLectura } from "@/lib/auth-server";
 import { formatMXN, formatFecha } from "@/lib/constants";
 import SeccionVentas, { getSolicitudesVenta } from "./SeccionVentas";
 import { BarraDescartar, BotonDescartar, CasillaDescartar, Clasificacion } from "./Limpieza";
-import { getCatalogo, getSubcategorias } from "@/lib/categorias-server";
+import { getCatalogo, getRangos, getSubcategorias, referenciaImportacion } from "@/lib/categorias-server";
 
 const usd = (n: number | null | undefined) =>
   (n ?? 0).toLocaleString("es-MX", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
@@ -94,7 +95,7 @@ function getSolicitudes() {
   });
 }
 
-function FormularioEstimacion({ s, soloLectura }: { s: Solicitud; soloLectura: boolean }) {
+function FormularioEstimacion({ s, soloLectura, referencia }: { s: Solicitud; soloLectura: boolean; referencia: ReferenciaImportacion }) {
   if (soloLectura) return null;
   return (
     <FormEstimacion
@@ -105,19 +106,22 @@ function FormularioEstimacion({ s, soloLectura }: { s: Solicitud; soloLectura: b
       fleteMX={s.estFleteMX}
       estimada={s.estatus === "Estimada"}
       accion={capturarEstimacion}
+      referencia={referencia}
     />
   );
 }
 
 export default async function PorCotizarPage() {
-  const [solicitudes, soloLectura, idsConFoto, solicitudesVenta, catalogo, subcategorias] = await Promise.all([
+  const [solicitudes, soloLectura, idsConFoto, solicitudesVenta, catalogo, subcategorias, rangos] = await Promise.all([
     getSolicitudes(),
     esSoloLectura(),
     getIdsConFoto(),
     getSolicitudesVenta(),
     getCatalogo(),
     getSubcategorias(),
+    getRangos(),
   ]);
+  const referencia = (s: Solicitud) => referenciaImportacion({ ...s, aduana: s.fronteraCiudad }, catalogo, rangos);
   const extras = { catalogo, subcategorias, soloLectura };
   const pendientes = solicitudes.filter((s) => s.estatus === "Pendiente");
   const pendientesVenta = solicitudesVenta.filter((s) => s.estatus === "Pendiente").length;
@@ -174,14 +178,14 @@ export default async function PorCotizarPage() {
                   </p>
                   <DatosParaCotizar s={s} conFoto={idsConFoto.has(s.id)} />
                   {s.notas && <p className="text-sm text-ink-secondary">“{s.notas}”</p>}
-                  <FormularioEstimacion s={s} soloLectura={soloLectura} />
+                  <FormularioEstimacion s={s} soloLectura={soloLectura} referencia={referencia(s)} />
                 </div>
               ))}
             </div>
           )}
         </Card>
 
-        <SeccionVentas solicitudes={solicitudesVenta} soloLectura={soloLectura} catalogo={catalogo} subcategorias={subcategorias} />
+        <SeccionVentas solicitudes={solicitudesVenta} soloLectura={soloLectura} catalogo={catalogo} subcategorias={subcategorias} rangos={rangos} />
 
         <Card>
           <CardHeader title="Cotizadas" subtitle="Ya enviadas al ERP. Si hubo un error, usa Corregir y vuelve a enviar" />
@@ -220,7 +224,7 @@ export default async function PorCotizarPage() {
                         <span className="hidden group-open:inline">Cancelar corrección</span>
                       </summary>
                       <div className="pt-3">
-                        <FormularioEstimacion s={s} soloLectura={soloLectura} />
+                        <FormularioEstimacion s={s} soloLectura={soloLectura} referencia={referencia(s)} />
                       </div>
                     </details>
                   )}
