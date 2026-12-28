@@ -13,7 +13,7 @@ export async function getSubcategorias(): Promise<Subcategoria[]> {
 
 export async function getCatalogo(): Promise<Catalogo> {
   // incluye las inactivas: un registro viejo puede traer una que ya se dio de baja
-  const todas = await prisma.subcategoriaEquipo.findMany({ select: { nombre: true, categoria: true } });
+  const todas = await prisma.subcategoriaEquipo.findMany({ select: { nombre: true, categoria: true, activo: true } });
   return crearCatalogo(todas);
 }
 

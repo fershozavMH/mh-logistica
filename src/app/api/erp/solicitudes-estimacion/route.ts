@@ -6,6 +6,8 @@ import { solicitudSchema } from "@/lib/solicitud-estimacion";
 import { normalizarFoto } from "@/lib/imagenes";
 import { registrarAuditoria } from "@/lib/audit";
 import { codigoEquipo } from "@/lib/erp-equipo";
+import { clasificacionDelERP } from "@/lib/categorias";
+import { getCatalogo } from "@/lib/categorias-server";
 
 // POST /api/erp/solicitudes-estimacion
 // El ERP lo llama cuando Compras pulsa "Solicitar estimación a Logística" en
@@ -100,8 +102,7 @@ export async function POST(req: NextRequest) {
       notas: d.notas,
       anio: d.anio,
       modelo: d.modelo,
-      categoria: d.categoria,
-      subcategoria: d.subcategoria,
+      ...clasificacionDelERP(d, await getCatalogo()),
       fronteraCiudad: d.fronteraCiudad,
       destinoEstado: d.destinoEstado,
       destinoCiudad: d.destinoCiudad,

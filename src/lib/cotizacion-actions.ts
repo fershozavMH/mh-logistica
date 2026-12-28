@@ -6,7 +6,8 @@ import { prisma } from "@/lib/prisma";
 import { getSesion } from "@/lib/auth-server";
 import { registrarAuditoria } from "@/lib/audit";
 import { sincronizarCategorias } from "@/lib/erp";
-import { CATEGORIAS_ERP } from "@/lib/categorias";
+import { CATEGORIAS_ERP, leerClasificacion } from "@/lib/categorias";
+import { getCatalogo } from "@/lib/categorias-server";
 import { FRONTERAS, validarRango } from "@/lib/semaforo";
 
 // Acciones de la junta del 16-dic-2026: descartar solicitudes de prueba,
@@ -70,9 +71,8 @@ export async function asignarSubcategoria(formData: FormData) {
   const id = String(formData.get("id") ?? "");
   const nombre = String(formData.get("subcategoria") ?? "").trim();
   if (!id) throw new Error("Falta la solicitud.");
-  const sub = nombre ? await prisma.subcategoriaEquipo.findUnique({ where: { nombre } }) : null;
-  if (nombre && !sub) throw new Error("Esa subcategoría no está en el catálogo; sincroniza las categorías del ERP.");
-  const data = { subcategoria: sub?.nombre ?? null, categoria: sub?.categoria ?? null };
+  const data = leerClasificacion(nombre, await getCatalogo());
+  if (!data) throw new Error("Esa subcategoría no está en el catálogo; sincroniza las categorías del ERP.");
 
   if (tipo === "venta") {
     await prisma.$transaction([
@@ -90,7 +90,7 @@ export async function asignarSubcategoria(formData: FormData) {
     entidad: tipo === "venta" ? "SolicitudEstimacionVenta" : "SolicitudEstimacion",
     entidadId: id,
     usuario: `${sesion.nombre} <${sesion.email}>`,
-    detalle: nombre ? `${data.categoria} / ${data.subcategoria}` : "sin subcategoría",
+    detalle: data.categoria ? `${data.categoria} / ${data.subcategoria ?? "sin subcategoría"}` : "sin categoría",
   });
   revalidatePath("/por-cotizar");
   revalidatePath("/reportes");

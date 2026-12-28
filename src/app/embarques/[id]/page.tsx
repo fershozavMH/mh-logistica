@@ -17,14 +17,13 @@ import FotoEquipo from "@/components/FotoEquipo";
 import DocumentosEmbarque from "@/components/DocumentosEmbarque";
 import EstatusTimeline from "@/components/EstatusTimeline";
 import HistorialEstatusEditable from "@/components/HistorialEstatusEditable";
-import CategoriaTipoSelect from "@/components/CategoriaTipoSelect";
 import SubcategoriaSelect from "@/components/SubcategoriaSelect";
 import SemaforoImportacion from "@/components/SemaforoImportacion";
 import SeccionIva from "@/components/SeccionIva";
 import { SECCION_FLETE_MX, SECCION_IMPORTACION } from "@/lib/iva";
 import { totalCostos as sumarCostos } from "@/lib/costos";
 import { getSubcategorias, clasificarCon, getRangos } from "@/lib/categorias-server";
-import { etiquetaCategoria } from "@/lib/categorias";
+import { etiquetaClasificacion, valorClasificacion } from "@/lib/categorias";
 import { buscarRango, motivoSinRango } from "@/lib/semaforo";
 import { getShipment, getProveedores } from "@/lib/queries";
 import { esSoloLectura } from "@/lib/auth-server";
@@ -42,7 +41,7 @@ import {
   deleteShipment,
   actualizarCatalogoProveedores,
 } from "@/lib/actions";
-import { ADUANAS, ESTATUS_FLOW, VENDEDORES, estatusInfo, formatFecha, formatMXN, FLETE_USA_SLOTS, gastoFleteUSAPerteneceASlot } from "@/lib/constants";
+import { ADUANAS, ESTATUS_FLOW, TIPOS_UNIDAD, VENDEDORES, estatusInfo, formatFecha, formatMXN, FLETE_USA_SLOTS, gastoFleteUSAPerteneceASlot } from "@/lib/constants";
 import { calcularDuracionPorEtapa, calcularTimelineEstatus } from "@/lib/ciclo";
 import { Trash2, Printer } from "lucide-react";
 
@@ -87,7 +86,7 @@ export default async function EmbarqueDetallePage({ params }: { params: Promise<
   ]);
   const rangoImportacion = buscarRango(rangos, clase.categoria, clase.subcategoria, shipment.aduana);
   const textoClasificacion = clase.categoria
-    ? [etiquetaCategoria(clase.categoria), clase.subcategoria].filter(Boolean).join(" / ")
+    ? etiquetaClasificacion(clase)
     : "Sin categoría del ERP";
   const ultimaSyncProveedores =
     estadoProveedores && estadoProveedores.ultimaVez.getTime() > 0
@@ -238,8 +237,7 @@ export default async function EmbarqueDetallePage({ params }: { params: Promise<
                 {[
                   ["Cliente", shipment.cliente],
                   ["Serie", shipment.serie],
-                  ["Categoría", shipment.categoria],
-                  ["Categoría ERP", clase.categoria ? textoClasificacion : null],
+                  ["Categoría", clase.categoria ? textoClasificacion : null],
                   ["Tipo de unidad", shipment.tipoUnidad === "CAMION" ? "Camión" : shipment.tipoUnidad === "AMARILLO" ? "Amarilla (maquinaria)" : null],
                   ["Vendedor", shipment.vendedor],
                   ["Origen", shipment.origenCiudad],
@@ -289,10 +287,20 @@ export default async function EmbarqueDetallePage({ params }: { params: Promise<
                 <span className="text-ink-secondary">Serie</span>
                 <input name="serie" defaultValue={shipment.serie} className="rounded-lg border border-border px-3 py-2 text-sm" />
               </label>
-              <CategoriaTipoSelect tipoUnidadDefault={shipment.tipoUnidad} categoriaDefault={shipment.categoria} />
               <label className="flex flex-col gap-1 text-sm">
-                <span className="text-ink-secondary">Subcategoría (catálogo del ERP)</span>
-                <SubcategoriaSelect subcategorias={subcategorias} valor={shipment.subcategoria} />
+                <span className="text-ink-secondary">Tipo de unidad</span>
+                <select name="tipoUnidad" defaultValue={shipment.tipoUnidad ?? ""} className="rounded-lg border border-border px-3 py-2 text-sm">
+                  <option value="">Selecciona…</option>
+                  {TIPOS_UNIDAD.map((t) => (
+                    <option key={t} value={t}>
+                      {t === "CAMION" ? "Camión" : "Amarilla (maquinaria)"}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-sm">
+                <span className="text-ink-secondary">Categoría (catálogo del ERP)</span>
+                <SubcategoriaSelect subcategorias={subcategorias} valor={valorClasificacion(clase) ?? shipment.categoria} conCategoria vacio="Sin categoría" />
                 <span className="text-xs text-ink-muted">Para reportes y el semáforo de importación · {textoClasificacion}</span>
               </label>
               <label className="flex flex-col gap-1 text-sm">

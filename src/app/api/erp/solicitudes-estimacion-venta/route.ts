@@ -6,6 +6,8 @@ import { solicitudVentaSchema } from "@/lib/solicitud-estimacion-venta";
 import { normalizarFoto } from "@/lib/imagenes";
 import { registrarAuditoria } from "@/lib/audit";
 import { codigoEquipo } from "@/lib/erp-equipo";
+import { clasificacionDelERP } from "@/lib/categorias";
+import { getCatalogo } from "@/lib/categorias-server";
 
 // POST /api/erp/solicitudes-estimacion-venta
 // El ERP lo llama cuando Ventas pide a Logística cuánto cuesta llevar un
@@ -76,8 +78,7 @@ export async function POST(req: NextRequest) {
       erpEquipoId,
       equipoCodigo: /EQUI-\d+/i.test(erpEquipoId) ? codigoEquipo(erpEquipoId) : null,
       equipoNombre: equipo!.nombre!,
-      categoria: equipo?.categoria,
-      subcategoria: equipo?.subcategoria,
+      ...clasificacionDelERP({ categoria: equipo?.categoria, subcategoria: equipo?.subcategoria }, await getCatalogo()),
       ciudad: equipo?.ciudad,
       territorio: equipo?.territorio,
       ciudadImportacion: equipo?.ciudadImportacion,

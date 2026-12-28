@@ -47,6 +47,7 @@ export function normalizar(v: string | null | undefined): string {
 export interface Subcategoria {
   nombre: string;
   categoria: string;
+  activo?: boolean; // false = ya no está vigente en el ERP
 }
 
 export interface Clasificacion {
@@ -59,7 +60,8 @@ export type Catalogo = Map<string, Subcategoria>;
 
 export function crearCatalogo(lista: Subcategoria[]): Catalogo {
   const m: Catalogo = new Map();
-  for (const s of lista) m.set(normalizar(s.nombre), s);
+  // si dos nombres se normalizan igual, gana el vigente
+  for (const s of lista) if (s.activo !== false || !m.has(normalizar(s.nombre))) m.set(normalizar(s.nombre), s);
   return m;
 }
 
@@ -83,7 +85,7 @@ const EQUIVALENCIAS: Record<string, Clasificacion> = {
   // categorías viejas del ERP
   "GRUA ARRASTRE": { categoria: "GRUA", subcategoria: "ARRASTRE" },
   "GRUA BROCA": { categoria: "GRUA", subcategoria: "BROCA" },
-  "GRUA REMOLQUE": { categoria: "GRUA", subcategoria: "REMOLQUE" },
+  "GRUA REMOLQUE": { categoria: "GRUA", subcategoria: null },
   "CAMION CAJA SECA": { categoria: "CAMIONES", subcategoria: "CAJA SECA" },
   "CAMION CHASIS": { categoria: "CAMIONES", subcategoria: "CHASIS" },
   "CAMION DE SERVICIO": { categoria: "CAMIONES", subcategoria: "SERVICIO" },
@@ -95,6 +97,31 @@ const EQUIVALENCIAS: Record<string, Clasificacion> = {
   GENERADOR: { categoria: "OTROS", subcategoria: "GENERADORES" },
   REFACCIONES: { categoria: "OTROS", subcategoria: "REFACCION" },
 };
+
+// Subcategorías que el ERP dio de baja (catálogo del 28-dic-2026) y la vigente
+// que las reemplaza. Solo las que son el mismo equipo con otro nombre; las
+// demás (GANCHO, PICK UP...) se quedan como están y ya no se mandan al ERP.
+const REEMPLAZOS: Record<string, string> = {
+  "ROLL BACK": "ROLLBACK",
+  "TROMPO REVOLVEDOR PORTATIL": "TROMPO REVOLVEDOR REMOLCABLE",
+  "BOMBA FIJA": "BOMBA ESTACIONARIA",
+  "MINI CARGADOR": "MINICARGADOR",
+  MINIEXCAVADORA: "MINI EXCAVADORA",
+  "ARTICULADA DESMONTADA": "DESMONTADA",
+  "TITAN DESMONTADA": "DESMONTADA",
+  "PLUMA DESMONTADA": "DESMONTADA",
+  "MONTACARGAS MOFFETT": "MONTACARGAS",
+  "MONTACARGAS MUFFETT": "MONTACARGAS",
+  "MONTACARGAS PRINCETON": "MONTACARGAS",
+};
+
+// La subcategoría vigente con ese nombre, su reemplazo, o la dada de baja.
+function buscarSubcategoria(nombre: string, catalogo: Catalogo): Subcategoria | undefined {
+  const n = normalizar(nombre);
+  const s = catalogo.get(n);
+  if (s && s.activo !== false) return s;
+  return catalogo.get(REEMPLAZOS[n] ?? "") ?? s;
+}
 
 // Saca categoría y subcategoría del ERP de lo que traiga un registro:
 //   1. subcategoría que existe en el catálogo → su categoría;
@@ -110,7 +137,7 @@ export function clasificar(
   const cat = datos.categoria?.trim() || null;
 
   if (sub) {
-    const s = catalogo.get(normalizar(sub));
+    const s = buscarSubcategoria(sub, catalogo);
     if (s) return { categoria: s.categoria, subcategoria: s.nombre };
   }
   if (cat) {
@@ -119,10 +146,58 @@ export function clasificar(
     if (erp) return { categoria: erp, subcategoria: sub };
     const eq = EQUIVALENCIAS[n];
     if (eq) return { categoria: eq.categoria, subcategoria: sub ?? eq.subcategoria };
-    const s = catalogo.get(n);
+    const s = buscarSubcategoria(n, catalogo);
     if (s) return { categoria: s.categoria, subcategoria: sub ?? s.nombre };
   }
   return { categoria: null, subcategoria: sub };
+}
+
+// Lo que se le manda al ERP: solo nombres exactos y vigentes de su catálogo.
+// Una subcategoría dada de baja o desconocida va en null, con su categoría.
+export function clasificacionParaERP(
+  datos: { categoria?: string | null; subcategoria?: string | null },
+  catalogo: Catalogo
+): Clasificacion {
+  const c = clasificar(datos, catalogo);
+  const s = c.subcategoria ? catalogo.get(normalizar(c.subcategoria)) : undefined;
+  return { categoria: c.categoria, subcategoria: s && s.activo !== false ? s.nombre : null };
+}
+
+// Lo que manda el ERP, guardado con los nombres del catálogo. Lo que no se
+// reconoce se guarda tal cual; lo que no viene no se toca (undefined).
+export function clasificacionDelERP(
+  datos: { categoria?: string; subcategoria?: string },
+  catalogo: Catalogo
+): { categoria?: string; subcategoria?: string } {
+  const c = clasificar(datos, catalogo);
+  if (!c.categoria) return { categoria: datos.categoria, subcategoria: datos.subcategoria };
+  return { categoria: c.categoria, subcategoria: c.subcategoria ?? undefined };
+}
+
+// "Grúas / TITAN", "Elevación" o "Sin categoría"
+export function etiquetaClasificacion(c: Clasificacion): string {
+  return c.subcategoria ? `${etiquetaCategoria(c.categoria)} / ${c.subcategoria}` : etiquetaCategoria(c.categoria);
+}
+
+// Valor de la lista desplegable cuando solo se sabe la categoría ("Elevación",
+// sin decir de qué tipo): "cat:ELEVACION".
+export const PREFIJO_CATEGORIA = "cat:";
+
+export function valorClasificacion(c: Clasificacion): string | null {
+  return c.subcategoria ?? (c.categoria ? `${PREFIJO_CATEGORIA}${c.categoria}` : null);
+}
+
+// Lo elegido en la lista → campos a guardar. undefined = valor desconocido (no
+// se toca lo que ya tenía el registro).
+export function leerClasificacion(valor: string, catalogo: Catalogo): Clasificacion | undefined {
+  const v = valor.trim();
+  if (!v) return { categoria: null, subcategoria: null };
+  if (v.startsWith(PREFIJO_CATEGORIA)) {
+    const cat = CATEGORIAS_ERP.find((c) => c === v.slice(PREFIJO_CATEGORIA.length));
+    return cat && { categoria: cat, subcategoria: null };
+  }
+  const s = catalogo.get(normalizar(v));
+  return s && { categoria: s.categoria, subcategoria: s.nombre };
 }
 
 // ¿El registro pasa el filtro de Reportes? (categoría y/o subcategoría vacías = todas)

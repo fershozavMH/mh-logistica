@@ -638,11 +638,23 @@ function costosPromedioPorCategoriaDe(shipments: ShipmentConCategoria[]) {
   return filas;
 }
 
-export async function getCostosPromedioPorCategoria() {
-  const shipments = await prisma.shipment.findMany({
-    where: { categoria: { not: null } },
+// Unidades con alguna categoría, y su nombre en el catálogo del ERP
+// ("Grúas / TITAN"), para que "Grúa Titán" y "TITAN" cuenten juntas.
+const CON_CATEGORIA = { OR: [{ categoria: { not: null } }, { subcategoria: { not: null } }] };
+
+async function clasificarUnidades<T extends { categoria: string | null; subcategoria: string | null }>(unidades: T[]) {
+  const { getCatalogo } = await import("@/lib/categorias-server");
+  const { clasificar, etiquetaClasificacion } = await import("@/lib/categorias");
+  const catalogo = await getCatalogo();
+  return unidades.map((u) => {
+    const clase = clasificar(u, catalogo);
+    return { ...u, clase, categoria: etiquetaClasificacion(clase) };
   });
-  return costosPromedioPorCategoriaDe(shipments);
+}
+
+export async function getCostosPromedioPorCategoria() {
+  const shipments = await prisma.shipment.findMany({ where: CON_CATEGORIA });
+  return costosPromedioPorCategoriaDe(await clasificarUnidades(shipments));
 }
 
 // Tiempo promedio de ciclo (cuánto tardó en cruzar/entregarse), agrupado
@@ -692,17 +704,21 @@ async function tiempoCicloPromedioPorCategoriaDe(shipments: ShipmentConCiclo[]) 
 
 export async function getTiempoCicloPromedioPorCategoria() {
   const shipments = await prisma.shipment.findMany({
-    where: { categoria: { not: null }, estatus: "Entregado" },
-    select: { categoria: true, tiempoCicloDias: true, fechaInicio: true, fechaEntrega: true, statusEvents: { select: { id: true, estatusNuevo: true, fecha: true } } },
+    where: { ...CON_CATEGORIA, estatus: "Entregado" },
+    select: { categoria: true, subcategoria: true, tiempoCicloDias: true, fechaInicio: true, fechaEntrega: true, statusEvents: { select: { id: true, estatusNuevo: true, fecha: true } } },
   });
-  return tiempoCicloPromedioPorCategoriaDe(shipments);
+  return tiempoCicloPromedioPorCategoriaDe(await clasificarUnidades(shipments));
 }
 
 // Índice de complejidad de carga (1 a 3) — ver indiceComplejidad() en
 // constants.ts para las reglas. Agrupa por categoría + complejidad (una
 // misma categoría puede caer en más de un nivel si no es de cama baja,
 // según las millas de cada unidad) y da también el resumen total por nivel.
-type ShipmentConComplejidad = { categoria: string | null; millas: number };
+type ShipmentConComplejidad = {
+  categoria: string; // etiqueta con la que se agrupa
+  clase: { categoria: string | null; subcategoria: string | null };
+  millas: number;
+};
 
 function indiceComplejidadDe(shipments: ShipmentConComplejidad[]) {
   type Fila = { categoria: string; complejidad: 1 | 2 | 3; n: number };
@@ -710,8 +726,8 @@ function indiceComplejidadDe(shipments: ShipmentConComplejidad[]) {
   const resumen = { 1: 0, 2: 0, 3: 0 };
 
   for (const s of shipments) {
-    const nivel = indiceComplejidad(s.categoria, s.millas);
-    if (nivel == null || !s.categoria) continue;
+    const nivel = indiceComplejidad(s.clase, s.millas);
+    if (nivel == null) continue;
     const key = `${s.categoria}::${nivel}`;
     const fila = map.get(key) ?? { categoria: s.categoria, complejidad: nivel, n: 0 };
     fila.n += 1;
@@ -728,10 +744,10 @@ function indiceComplejidadDe(shipments: ShipmentConComplejidad[]) {
 
 export async function getIndiceComplejidad() {
   const shipments = await prisma.shipment.findMany({
-    where: { categoria: { not: null } },
-    select: { categoria: true, millas: true },
+    where: CON_CATEGORIA,
+    select: { categoria: true, subcategoria: true, millas: true },
   });
-  return indiceComplejidadDe(shipments);
+  return indiceComplejidadDe(await clasificarUnidades(shipments));
 }
 
 export async function getVentasPorVendedor() {
@@ -865,7 +881,7 @@ export async function getReporteRango(
 ) {
   const { calcularDuracionPorEtapaUnica } = await import("@/lib/ciclo");
   const { getCatalogo } = await import("@/lib/categorias-server");
-  const { clasificar, pasaFiltro, etiquetaCategoria } = await import("@/lib/categorias");
+  const { clasificar, pasaFiltro, etiquetaCategoria, etiquetaClasificacion } = await import("@/lib/categorias");
 
   const [eventosTodos, ordenesTodas, entregasTodas, catalogo] = await Promise.all([
     prisma.statusEvent.findMany({
@@ -987,7 +1003,12 @@ export async function getReporteRango(
       categoria: filtro.categoria ? c.subcategoria ?? "Sin subcategoría" : etiquetaCategoria(c.categoria),
     }));
   const costosPorCategoria = costosPromedioPorCategoriaDe(entregasERP);
-  const indiceComplejidadResumen = indiceComplejidadDe(entregas);
+  const indiceComplejidadResumen = indiceComplejidadDe(
+    entregas.map((s) => {
+      const clase = clasificar(s, catalogo);
+      return { categoria: etiquetaClasificacion(clase), clase, millas: s.millas };
+    })
+  );
   const tiempoPorCategoria = await tiempoCicloPromedioPorCategoriaDe(entregasERP);
 
   // Semáforo de importación de las órdenes del periodo

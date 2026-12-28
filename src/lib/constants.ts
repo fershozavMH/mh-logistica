@@ -218,50 +218,24 @@ export const ADUANAS = [
 
 export const TIPOS_UNIDAD = ["CAMION", "AMARILLO"] as const;
 
-// Categorías fijas de equipo, según el tipo de unidad (Camión o Amarilla).
-// Se seleccionan de una lista (ya no se escriben a mano) para evitar variaciones
-// de escritura del mismo tipo de equipo (ej. "Camion" vs "Camión").
-export const CATEGORIAS_CAMION = [
-  "Grúa Titán",
-  "Grúa Articulada",
-  "Grúa Canastilla",
-  "Grúa RT",
-  "Grúa Todo Terreno",
-  "Bomba de Concreto",
-  "Trompo Revolvedor",
-  "Camión de Volteo",
-  "Camión Plataforma",
-  "Roll Off",
-  "Camión (otro)",
-  "Otros / Accesorios",
-] as const;
+// Subcategorías del ERP que por su tamaño/forma se tienen que levantar en cama
+// baja (no se pueden manejar/remolcar como un camión normal) — van siempre en
+// índice de complejidad 3, sin importar las millas. Confirmado con Jaime; el
+// topador se capturaba como "Cargador Frontal".
+export const SUBCATEGORIAS_CAMA_BAJA = ["EXCAVADORA", "CARGADOR FRONTAL", "TOPADOR FRONTAL", "ACCESORIOS"] as const;
 
-export const CATEGORIAS_AMARILLO = [
-  "Retroexcavadora",
-  "Excavadora",
-  "Cargador Frontal",
-  "Minicargador",
-  "Montacargas",
-  "Elevador / Plataforma",
-  "Vibrocompactador",
-  "Tractor Agrícola",
-  "Otros / Accesorios",
-] as const;
-
-// Categorías que por su tamaño/forma se tienen que levantar en cama baja
-// (no se pueden manejar/remolcar como un camión normal) — van siempre en
-// índice de complejidad 3, sin importar las millas. Confirmado con Jaime:
-// "Topador" ya se captura como "Cargador Frontal" en el sistema.
-export const CATEGORIAS_CAMA_BAJA = ["Excavadora", "Cargador Frontal", "Otros / Accesorios"] as const;
-
-// Índice de complejidad de carga (1 a 3), según categoría y millas recorridas:
-// 3 = necesita cama baja (ver CATEGORIAS_CAMA_BAJA), sin importar las millas.
+// Índice de complejidad de carga (1 a 3), según el equipo (ya clasificado con
+// el catálogo del ERP) y millas recorridas:
+// 3 = necesita cama baja (ver SUBCATEGORIAS_CAMA_BAJA), sin importar las millas.
 // 2 = más de 1500 millas (cualquier equipo que no necesite cama baja).
 // 1 = 1500 millas o menos (cualquier equipo que no necesite cama baja).
 // Regresa null si no hay categoría capturada (no se puede clasificar).
-export function indiceComplejidad(categoria: string | null | undefined, millas: number): 1 | 2 | 3 | null {
-  if (!categoria) return null;
-  if ((CATEGORIAS_CAMA_BAJA as readonly string[]).includes(categoria)) return 3;
+export function indiceComplejidad(
+  c: { categoria: string | null; subcategoria: string | null },
+  millas: number
+): 1 | 2 | 3 | null {
+  if (!c.categoria) return null;
+  if ((SUBCATEGORIAS_CAMA_BAJA as readonly string[]).includes(c.subcategoria ?? "")) return 3;
   return millas > 1500 ? 2 : 1;
 }
 
