@@ -19,6 +19,9 @@ try {
   const u = new URL(url);
   u.hostname = u.hostname.replace("-pooler.", ".");
   u.searchParams.delete("pgbouncer");
+  // Neon duerme la base sin uso y tarda en despertar; con los 5 s de Prisma
+  // el despliegue fallaba con P1001.
+  if (!u.searchParams.has("connect_timeout")) u.searchParams.set("connect_timeout", "30");
   directa = u.toString();
 } catch {
   // URL rara: se usa tal cual
