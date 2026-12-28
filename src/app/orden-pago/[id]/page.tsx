@@ -15,6 +15,13 @@ import { ArrowLeft } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
+const ESTILO_SEMAFORO: Record<string, { punto: string; caja: string }> = {
+  verde: { punto: "bg-green-500", caja: "border-green-300 bg-green-50 text-green-800" },
+  amarillo: { punto: "bg-yellow-400", caja: "border-yellow-300 bg-yellow-50 text-yellow-800" },
+  rojo: { punto: "bg-red-500", caja: "border-red-300 bg-red-50 text-red-800" },
+};
+const ESTILO_SIN_REFERENCIA = { punto: "bg-gray-300", caja: "border-border bg-surface-muted text-ink-secondary" };
+
 export default async function OrdenPagoPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const [order, soloLectura, admin] = await Promise.all([
@@ -28,6 +35,7 @@ export default async function OrdenPagoPage({ params }: { params: Promise<{ id: 
   if (!order || order.eliminadaAt) notFound();
 
   const s = order.shipment;
+  const semaforo = ESTILO_SEMAFORO[order.semaforoImportacion ?? ""] ?? ESTILO_SIN_REFERENCIA;
 
   const lineas = s
     ? [
@@ -268,6 +276,27 @@ export default async function OrdenPagoPage({ params }: { params: Promise<{ id: 
           </tfoot>
         </table>
 
+        {/* El navegador no imprime los fondos por defecto: print-color-adjust los
+            fuerza. El color va también con letra por si se imprime en B/N. */}
+        {order.semaforoImportacion && (
+          <div
+            className={`mb-8 print:mb-4 text-sm rounded-lg border-2 p-4 print:p-3 break-inside-avoid [print-color-adjust:exact] ${semaforo.caja}`}
+          >
+            <p className="flex items-center gap-2 font-semibold">
+              <span className={`inline-block h-3.5 w-3.5 shrink-0 rounded-full ${semaforo.punto}`} />
+              Semáforo de importación: {ETIQUETA_SEMAFORO[order.semaforoImportacion as ColorSemaforo] ?? order.semaforoImportacion}
+              {order.semaforoMontoUSD != null && ` · $${order.semaforoMontoUSD.toLocaleString("es-MX")} USD`}
+            </p>
+            {order.semaforoRango && <p className="text-xs mt-1">{order.semaforoRango}</p>}
+            {order.justificacionSemaforo && (
+              <p className="mt-2 text-ink-primary whitespace-pre-line break-words">
+                <span className="font-semibold">{order.semaforoImportacion === "rojo" ? "Por qué está en rojo: " : "Comentario: "}</span>
+                {order.justificacionSemaforo}
+              </p>
+            )}
+          </div>
+        )}
+
         {order.tipoCambio && order.tipoCambio > 0 && (
           <div className="mb-8 print:mb-4 rounded-xl bg-brand-blue-50 border border-brand-blue-100 p-5 print:p-3 text-center">
             <p className="text-xs uppercase tracking-wide text-ink-muted mb-1">
@@ -393,23 +422,6 @@ export default async function OrdenPagoPage({ params }: { params: Promise<{ id: 
                 </p>
               )}
             </div>
-          </div>
-        )}
-
-        {order.semaforoImportacion && (
-          <div className="mb-8 print:mb-4 text-sm">
-            <p className="text-xs uppercase tracking-wide text-ink-muted mb-1">Semáforo de importación</p>
-            <p className="text-ink-primary flex items-center gap-2">
-              <span
-                className={`inline-block h-3 w-3 rounded-full ${
-                  { verde: "bg-green-500", amarillo: "bg-yellow-400", rojo: "bg-red-500" }[order.semaforoImportacion] ?? "bg-gray-300"
-                }`}
-              />
-              {ETIQUETA_SEMAFORO[order.semaforoImportacion as ColorSemaforo] ?? order.semaforoImportacion}
-              {order.semaforoMontoUSD != null && ` · importación de la unidad ${order.semaforoMontoUSD.toLocaleString("es-MX")} USD`}
-            </p>
-            {order.semaforoRango && <p className="text-xs text-ink-muted">{order.semaforoRango}</p>}
-            {order.justificacionSemaforo && <p className="text-ink-primary mt-1">Justificación: {order.justificacionSemaforo}</p>}
           </div>
         )}
 
