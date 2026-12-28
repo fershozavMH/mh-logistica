@@ -8,6 +8,8 @@ import { verificarPeticionERP, leerJSON, respuestaError, mensajeValidacion, ipDe
 import { textoCorto, fechaISO, monto } from "@/lib/validacion";
 import { registrarAuditoria } from "@/lib/audit";
 import { codigoEquipo } from "@/lib/erp-equipo";
+import { clasificacionDelERP } from "@/lib/categorias";
+import { getCatalogo } from "@/lib/categorias-server";
 
 // POST /api/erp/unidades
 // El ERP lo llama cuando Compras da clic en "Enviar a Logística" en el Trato.
@@ -121,8 +123,7 @@ export async function POST(req: NextRequest) {
   // Solo los campos que vienen en el body (undefined = no se toca).
   const campos = {
     equipoDescripcion: d.equipoDescripcion,
-    categoria: d.categoria,
-    subcategoria: d.subcategoria,
+    ...clasificacionDelERP(d, await getCatalogo()),
     tipoUnidad: d.tipoUnidad,
     serie: d.serie,
     cliente: d.cliente,

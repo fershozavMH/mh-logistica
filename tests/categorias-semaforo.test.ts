@@ -1,6 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clasificar, crearCatalogo, normalizar, pasaFiltro, agruparPorCategoria } from "../src/lib/categorias";
+import {
+  agruparPorCategoria,
+  CATEGORIAS_ERP,
+  clasificacionDelERP,
+  clasificacionParaERP,
+  clasificar,
+  crearCatalogo,
+  etiquetaClasificacion,
+  leerClasificacion,
+  normalizar,
+  pasaFiltro,
+  valorClasificacion,
+  type Subcategoria,
+} from "../src/lib/categorias";
+import { indiceComplejidad } from "../src/lib/constants";
 import { readFileSync } from "node:fs";
 import { bajoPromedio, buscarRango, evaluar, fronteraDe, motivoSinRango, sugerirRango, textoRango, validarRango, type Rango } from "../src/lib/semaforo";
 import { agruparTiempos } from "../src/lib/tiempos-cotizacion";
@@ -206,4 +220,112 @@ test("agruparTiempos: Compras/Ventas y categoría → subcategoría", () => {
     ]
   );
   assert.ok(t.porCategoria.some((c) => c.categoria === "Sin categoría"));
+});
+
+// Catálogo como queda en la base: el de dic-16 dado de baja + el vigente.
+const filasDe = (migracion: string): Subcategoria[] =>
+  [...readFileSync(`prisma/migrations/${migracion}/migration.sql`, "utf8").matchAll(/^ {2}\('([^']+)', '([^']+)', true, CURRENT_TIMESTAMP\)/gm)].map(
+    (m) => ({ nombre: m[1], categoria: m[2] })
+  );
+const vigentes = filasDe("20261228180000_catalogo_categorias_erp");
+const catalogoERP = crearCatalogo([
+  ...filasDe("20261217170000_categorias_semaforo_descartar")
+    .filter((s) => !vigentes.some((v) => v.nombre === s.nombre))
+    .map((s) => ({ ...s, activo: false })),
+  ...vigentes,
+]);
+
+test("catálogo del ERP del 28-dic-2026: 45 subcategorías en 7 categorías, sin duplicados", () => {
+  assert.equal(vigentes.length, 45);
+  assert.equal(new Set(vigentes.map((s) => normalizar(s.nombre))).size, 45);
+  assert.deepEqual(new Set(vigentes.map((s) => s.categoria)), new Set(CATEGORIAS_ERP));
+});
+
+test("los 14 rangos cargados son de subcategorías vigentes, en la misma categoría", () => {
+  for (const r of cargados) {
+    assert.ok(vigentes.some((s) => s.nombre === r.subcategoria && s.categoria === r.categoria), r.subcategoria);
+  }
+});
+
+test("clasificacionParaERP: los nombres viejos de la app salen con los del ERP", () => {
+  const casos: [string, string | null, string | null][] = [
+    ["Grúa Titán", "GRUA", "TITAN"],
+    ["Grúa Articulada", "GRUA", "ARTICULADA"],
+    ["Grúa Canastilla", "GRUA", "CANASTILLA"],
+    ["Grúa RT", "GRUA", "ROUGH TERRAIN"],
+    ["Grúa Todo Terreno", "GRUA", "ALL TERRAIN"],
+    ["Bomba de Concreto", "CONCRETO", "BOMBA DE CONCRETO"],
+    ["Trompo Revolvedor", "CONCRETO", "TROMPO REVOLVEDOR"],
+    ["Camión de Volteo", "CAMIONES", "VOLTEO"],
+    ["Camión Plataforma", "CAMIONES", "PLATAFORMA"],
+    ["Roll Off", "CAMIONES", "ROLL OFF"],
+    ["Camión (otro)", "CAMIONES", null],
+    ["Otros / Accesorios", "OTROS", "ACCESORIOS"],
+    ["Retroexcavadora", "MAQUINARIA AMARILLA", "RETROEXCAVADORA"],
+    ["Excavadora", "MAQUINARIA AMARILLA", "EXCAVADORA"],
+    ["Cargador Frontal", "MAQUINARIA AMARILLA", "CARGADOR FRONTAL"],
+    ["Minicargador", "MAQUINARIA AMARILLA", "MINICARGADOR"],
+    ["Montacargas", "ELEVACION", "MONTACARGAS"],
+    ["Elevador / Plataforma", "ELEVACION", null],
+    ["Vibrocompactador", "MAQUINARIA AMARILLA", "VIBROCOMPACTADOR"],
+    ["Tractor Agrícola", "AGRICOLA", "TRACTOR"],
+    ["MAQUINARIA AMARILLA", "MAQUINARIA AMARILLA", null],
+    ["Algo raro", null, null],
+  ];
+  for (const [cat, categoria, subcategoria] of casos) {
+    assert.deepEqual(clasificacionParaERP({ categoria: cat }, catalogoERP), { categoria, subcategoria }, cat);
+  }
+});
+
+test("subcategorías dadas de baja: la equivalente vigente, o solo la categoría", () => {
+  const casos: [string, string, string | null][] = [
+    ["ROLL BACK", "GRUA", "ROLLBACK"],
+    ["TROMPO REVOLVEDOR PORTATIL", "CONCRETO", "TROMPO REVOLVEDOR REMOLCABLE"],
+    ["Bomba Fija", "CONCRETO", "BOMBA ESTACIONARIA"],
+    ["Mini cargador", "MAQUINARIA AMARILLA", "MINICARGADOR"],
+    ["MINIEXCAVADORA", "MAQUINARIA AMARILLA", "MINI EXCAVADORA"],
+    ["TITAN DESMONTADA", "GRUA", "DESMONTADA"],
+    ["MONTACARGAS PRINCETON", "ELEVACION", "MONTACARGAS"],
+    ["ARTICULADA CON GARRA", "GRUA", null],
+    ["AUTOBUS", "CAMIONES", null],
+    ["PICK UP", "OTROS", null],
+  ];
+  for (const [sub, categoria, subcategoria] of casos) {
+    assert.deepEqual(clasificacionParaERP({ subcategoria: sub }, catalogoERP), { categoria, subcategoria }, sub);
+  }
+  // en pantalla se sigue viendo lo que tenía
+  assert.deepEqual(clasificar({ subcategoria: "PICK UP" }, catalogoERP), { categoria: "OTROS", subcategoria: "PICK UP" });
+});
+
+test("todo lo vigente entra y sale igual", () => {
+  for (const s of vigentes) {
+    const esperado = { categoria: s.categoria, subcategoria: s.nombre };
+    assert.deepEqual(clasificacionDelERP({ categoria: s.categoria, subcategoria: s.nombre }, catalogoERP), esperado);
+    assert.deepEqual(clasificacionParaERP(esperado, catalogoERP), esperado);
+    assert.deepEqual(leerClasificacion(valorClasificacion(esperado)!, catalogoERP), esperado);
+  }
+});
+
+test("clasificacionDelERP: normaliza, no inventa y no toca lo que no viene", () => {
+  assert.deepEqual(clasificacionDelERP({ categoria: "Elevador" }, catalogoERP), { categoria: "ELEVACION", subcategoria: undefined });
+  assert.deepEqual(clasificacionDelERP({ categoria: "GRUA" }, catalogoERP), { categoria: "GRUA", subcategoria: undefined });
+  assert.deepEqual(clasificacionDelERP({}, catalogoERP), { categoria: undefined, subcategoria: undefined });
+  assert.deepEqual(clasificacionDelERP({ categoria: "Algo raro" }, catalogoERP), { categoria: "Algo raro", subcategoria: undefined });
+});
+
+test("leerClasificacion: solo categoría, vacío y valor desconocido", () => {
+  assert.deepEqual(leerClasificacion("cat:ELEVACION", catalogoERP), { categoria: "ELEVACION", subcategoria: null });
+  assert.deepEqual(leerClasificacion("", catalogoERP), { categoria: null, subcategoria: null });
+  assert.equal(leerClasificacion("cat:NADA", catalogoERP), undefined);
+  assert.equal(leerClasificacion("Algo raro", catalogoERP), undefined);
+});
+
+test("índice de complejidad: igual que antes con los nombres viejos y con los del ERP", () => {
+  const nivel = (categoria: string, millas: number) => indiceComplejidad(clasificar({ categoria }, catalogoERP), millas);
+  for (const cama of ["Excavadora", "Cargador Frontal", "Otros / Accesorios", "TOPADOR FRONTAL"]) assert.equal(nivel(cama, 100), 3, cama);
+  assert.equal(nivel("Grúa Titán", 1500), 1);
+  assert.equal(nivel("Grúa Titán", 1501), 2);
+  assert.equal(nivel("Elevador / Plataforma", 10), 1);
+  assert.equal(nivel("Algo raro", 10), null);
+  assert.equal(etiquetaClasificacion(clasificar({ categoria: "Grúa Titán" }, catalogoERP)), "Grúas / TITAN");
 });

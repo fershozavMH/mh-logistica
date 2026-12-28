@@ -12,7 +12,8 @@ import { registrarAuditoria } from "@/lib/audit";
 import { PREFIJO_PROVEEDOR_LOGISTICA } from "@/lib/proveedores";
 import { redondear2 } from "@/lib/validacion";
 import { CAMPO_TASA_GENERAL, SECCION_FLETE_MX, SECCION_IMPORTACION, etiquetaTasa, resolverSeccionIva } from "@/lib/iva";
-import { clasificarCon, getRangos } from "@/lib/categorias-server";
+import { clasificarCon, getCatalogo, getRangos } from "@/lib/categorias-server";
+import { clasificacionDelERP, leerClasificacion } from "@/lib/categorias";
 import { bajoPromedio, buscarRango, evaluar, textoBajoPromedio, textoRango } from "@/lib/semaforo";
 import { CONCEPTO_MONTO_PREVIO, ESTATUS_PAGO, FLETE_USA_SLOTS, FORMA_PAGO, gastoFleteUSAPerteneceASlot, MAX_COMENTARIOS_COTIZACION, type FormaPago } from "@/lib/constants";
 
@@ -272,7 +273,7 @@ export async function createShipment(formData: FormData) {
     data: {
       folio,
       equipoDescripcion: str(formData, "equipoDescripcion") ?? "Equipo sin descripción",
-      categoria: str(formData, "categoria"),
+      ...leerClasificacion(str(formData, "subcategoria") ?? "", await getCatalogo()),
       tipoUnidad: str(formData, "tipoUnidad"),
       cliente: str(formData, "cliente") ?? "Sin cliente",
       serie: str(formData, "serie") ?? "S/N",
@@ -465,10 +466,9 @@ export async function updateShipmentInfo(shipmentId: string, formData: FormData)
     where: { id: shipmentId },
     data: {
       equipoDescripcion: str(formData, "equipoDescripcion"),
-      categoria: str(formData, "categoria"),
+      // "" en el formulario = quitar la categoría; un valor desconocido no toca nada
+      ...(formData.has("subcategoria") ? leerClasificacion(str(formData, "subcategoria") ?? "", await getCatalogo()) : {}),
       tipoUnidad: str(formData, "tipoUnidad"),
-      // "" en el formulario = quitar la subcategoría
-      subcategoria: formData.has("subcategoria") ? str(formData, "subcategoria") ?? null : undefined,
       cliente: str(formData, "cliente"),
       serie: str(formData, "serie"),
       vendedor: str(formData, "vendedor"),
@@ -1347,6 +1347,7 @@ export async function importShipments(rows: ImportShipmentRow[]) {
   const last = await prisma.shipment.findFirst({ orderBy: { folio: "desc" }, select: { folio: true } });
   let count = last ? parseInt(last.folio.split("-").pop() ?? "0", 10) || 0 : 0;
   let creados = 0;
+  const catalogo = await getCatalogo();
   for (const row of rows) {
     if (!row.equipoDescripcion || !row.cliente) continue;
     count += 1;
@@ -1355,7 +1356,7 @@ export async function importShipments(rows: ImportShipmentRow[]) {
         folio: `MH-2026-${String(count).padStart(4, "0")}`,
         semana: row.semana,
         equipoDescripcion: row.equipoDescripcion,
-        categoria: row.categoria,
+        ...clasificacionDelERP({ categoria: row.categoria }, catalogo),
         tipoUnidad: row.tipoUnidad,
         cliente: row.cliente,
         serie: row.serie || "S/N",

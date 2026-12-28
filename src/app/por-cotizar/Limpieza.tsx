@@ -3,7 +3,7 @@ import SubmitButton from "@/components/SubmitButton";
 import SubcategoriaSelect from "@/components/SubcategoriaSelect";
 import { Pill } from "@/components/ui";
 import { descartarSolicitudes, asignarSubcategoria } from "@/lib/cotizacion-actions";
-import { clasificar, etiquetaCategoria, type Catalogo, type Subcategoria } from "@/lib/categorias";
+import { clasificar, etiquetaClasificacion, valorClasificacion, type Catalogo, type Subcategoria } from "@/lib/categorias";
 
 // Piezas de Por cotizar para la junta del 16-dic-2026: descartar solicitudes
 // de prueba (varias a la vez) y clasificar por subcategoría del ERP.
@@ -72,7 +72,7 @@ export function Clasificacion({
   soloLectura: boolean;
 }) {
   const c = clasificar(s, catalogo);
-  const texto = c.categoria ? [etiquetaCategoria(c.categoria), c.subcategoria].filter(Boolean).join(" / ") : null;
+  const texto = c.categoria ? etiquetaClasificacion(c) : null;
   if (soloLectura) return texto ? <Pill tone="gray">{texto}</Pill> : null;
   return (
     <details className="group inline-block">
@@ -84,7 +84,8 @@ export function Clasificacion({
         <input type="hidden" name="id" value={s.id} />
         <SubcategoriaSelect
           subcategorias={subcategorias}
-          valor={c.subcategoria}
+          valor={valorClasificacion(c)}
+          conCategoria
           className="rounded-md border border-border px-2 py-1 text-xs"
           vacio="Elige subcategoría…"
         />

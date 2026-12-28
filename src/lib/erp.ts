@@ -7,6 +7,8 @@ import { ESTATUS_PAGO, desglosarFleteUSA } from "@/lib/constants";
 import { totalFleteMx } from "@/lib/costos";
 import { construirFactura } from "@/lib/factura";
 import { redondear2 } from "@/lib/validacion";
+import { clasificacionParaERP } from "@/lib/categorias";
+import { getCatalogo } from "@/lib/categorias-server";
 
 // Integración con el ERP interno (Frappe). Tres métodos del lado del ERP:
 //   mh.api.log_orden_pago   generar / reenviar / cancelar una orden de pago
@@ -38,13 +40,16 @@ export async function sincronizarUnidadERP(shipmentId: string): Promise<{ ok: bo
   if (!s) return { ok: false, error: "Unidad no encontrada" };
   if (s.origenERP) return { ok: true };
 
+  const clase = clasificacionParaERP(s, await getCatalogo());
   const unidad = {
     id: s.id,
     folio: s.folio,
     ...(s.erpId ? { erpId: s.erpId } : {}),
     tipoVenta: s.tipoVenta,
     equipoDescripcion: s.equipoDescripcion,
-    categoria: s.categoria,
+    // nombres exactos de MH Categoria Equipo / MH Sub Categoria Equipo
+    categoria: clase.categoria,
+    subcategoria: clase.subcategoria,
     tipoUnidad: s.tipoUnidad,
     serie: s.serie,
     cliente: s.cliente,
@@ -213,7 +218,7 @@ async function construirPayloadOrden(orderId: string, estatusPago?: string) {
           erpId: s.erpId,
           folio: s.folio,
           descripcion: s.equipoDescripcion,
-          categoria: s.categoria,
+          ...clasificacionParaERP(s, await getCatalogo()),
           tipoUnidad: s.tipoUnidad,
           serie: s.serie,
           cliente: s.cliente,

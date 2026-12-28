@@ -38,7 +38,15 @@ export default async function SemaforoPage({ searchParams }: { searchParams: Pro
     getHistoricoImportacion(90),
     getEstadoCategorias(),
   ]);
-  const grupos = agruparPorCategoria(subcategorias);
+  // Un rango de una subcategoría que el ERP dio de baja se sigue mostrando,
+  // para poder pasarlo a otra o quitarlo.
+  const vigentes = new Set(subcategorias.map((s) => normalizar(s.nombre)));
+  const deBaja = rangos.filter((r) => r.subcategoria && !vigentes.has(normalizar(r.subcategoria)));
+  const grupos = agruparPorCategoria([
+    ...subcategorias,
+    ...[...new Map(deBaja.map((r) => [normalizar(r.subcategoria), { nombre: r.subcategoria, categoria: r.categoria }])).values()],
+  ]);
+  const conRango = subcategorias.filter((s) => rangos.some((r) => normalizar(r.subcategoria) === normalizar(s.nombre))).length;
   const ordenados = [
     ...CATEGORIAS_ERP.map((c) => grupos.find((g) => g.categoria === c) ?? { categoria: c, subcategorias: [] as string[] }),
     ...grupos.filter((g) => !(CATEGORIAS_ERP as readonly string[]).includes(g.categoria)),
@@ -126,7 +134,7 @@ export default async function SemaforoPage({ searchParams }: { searchParams: Pro
     return (
       <tr className="border-b border-border last:border-0 align-top">
         <td className={`px-5 py-2 ${sub ? "pl-10 text-ink-secondary" : "font-medium text-ink-primary"}`}>
-          {sub || `${etiquetaCategoria(categoria)} (toda la categoría)`}
+          {(sub && (vigentes.has(normalizar(sub)) ? sub : `${sub} (ya no está en el ERP)`)) || `${etiquetaCategoria(categoria)} (toda la categoría)`}
         </td>
         <td className="px-3 py-2 text-xs text-ink-muted whitespace-nowrap">
           {(fronterasPropias.length > 0 ? fronterasPropias : [""]).map((f) => (
@@ -187,7 +195,7 @@ export default async function SemaforoPage({ searchParams }: { searchParams: Pro
         <Card>
           <CardHeader
             title="Catálogo de categorías del ERP"
-            subtitle={`${subcategorias.length} subcategorías activas · última sincronización: ${fecha(estado?.ultimaVez)}`}
+            subtitle={`${subcategorias.length} subcategorías activas · ${conRango} con rango, ${subcategorias.length - conRango} sin rango · última sincronización: ${fecha(estado?.ultimaVez)}`}
           />
           <div className="p-5 space-y-2 text-sm">
             {q.sync === "ok" && <p className="text-green-700">Catálogo actualizado ({q.n} subcategorías del ERP).</p>}
