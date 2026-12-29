@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { camposRecibidos, solicitudVentaSchema } from "@/lib/solicitud-estimacion-venta";
+import { camposRecibidos, precioYAduana, solicitudVentaSchema } from "@/lib/solicitud-estimacion-venta";
 
 const ejemplo = JSON.parse(readFileSync(new URL("./fixtures/solicitud-estimacion-venta-ejemplo.json", import.meta.url), "utf8"));
 
@@ -104,4 +104,21 @@ test("camposRecibidos: nombres de campos, sin datos del cliente", () => {
   assert.equal(t, 'raíz: erpFilaId, precio=7500 | equipo: nombre, aduana="Tijuana" | cliente: nombre');
   assert.ok(!camposRecibidos(ejemplo).includes("Pérez"));
   assert.equal(camposRecibidos(null), "");
+});
+
+test("precioYAduana: precio en la raíz y aduana en cliente, como los manda el ERP", () => {
+  const leer = (extra: object) => {
+    const r = solicitudVentaSchema.safeParse({ erpEquipoId: "EQUI-1", erpFilaId: "fila-1", equipo: { nombre: "Retro" }, ...extra });
+    assert.ok(r.success, r.success ? "" : JSON.stringify(r.error.issues));
+    return precioYAduana(r.data);
+  };
+  assert.deepEqual(leer({ precioCompra: 7500, cliente: { ciudadImportacion: "MEXICALI / CALEXICO" } }), {
+    precioVenta: 7500,
+    ciudadImportacion: "MEXICALI / CALEXICO",
+  });
+  assert.deepEqual(leer({ precioCompra: 1, equipo: { nombre: "Retro", precioVenta: 8000, precioCompra: 5500, ciudadImportacion: "Laredo" } }), {
+    precioVenta: 8000,
+    ciudadImportacion: "Laredo",
+  });
+  assert.deepEqual(leer({ precioCompra: 0 }), { precioVenta: undefined, ciudadImportacion: undefined });
 });

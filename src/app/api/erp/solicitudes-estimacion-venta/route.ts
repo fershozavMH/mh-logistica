@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { verificarPeticionERP, leerJSON, respuestaError, mensajeValidacion, ipDe } from "@/lib/erp-auth";
-import { camposRecibidos, solicitudVentaSchema } from "@/lib/solicitud-estimacion-venta";
+import { camposRecibidos, precioYAduana, solicitudVentaSchema } from "@/lib/solicitud-estimacion-venta";
 import { normalizarFoto } from "@/lib/imagenes";
 import { registrarAuditoria } from "@/lib/audit";
 import { codigoEquipo } from "@/lib/erp-equipo";
@@ -29,8 +29,10 @@ import { getCatalogo } from "@/lib/categorias-server";
 //   },
 //   "cliente": {
 //     "customer": "...", "nombre": "...", "nombreContacto": "...",
-//     "direccionPostal": "...", "ciudadDestino": "...", "codigoPostal": "..."
+//     "direccionPostal": "...", "ciudadDestino": "...", "codigoPostal": "...",
+//     "ciudadImportacion": "MEXICALI / CALEXICO"     // aduana a cotizar (también se acepta en equipo)
 //   },
+//   "precioCompra": 7500.00,                       // así manda el ERP el "Precio de la Unidad" (venta), USD
 //   "notas": "<Notas de la Cotización>",
 //   "solicitadoPor": "<vendedor>",
 //   "usuarioErp": "<usuario del ERP>",              // se regresa en log_estimacion_venta
@@ -84,8 +86,7 @@ export async function POST(req: NextRequest) {
       ...clasificacionDelERP({ categoria: equipo?.categoria, subcategoria: equipo?.subcategoria }, await getCatalogo()),
       ciudad: equipo?.ciudad,
       territorio: equipo?.territorio,
-      ciudadImportacion: equipo?.ciudadImportacion,
-      precioVenta: equipo?.precioVenta,
+      ...precioYAduana(parsed.data),
       precioCompra: equipo?.precioCompra,
       fotoUrl: await fotoParaGuardar(equipo?.fotoUrl, erpFilaId),
       clienteCustomer: cliente?.customer,
