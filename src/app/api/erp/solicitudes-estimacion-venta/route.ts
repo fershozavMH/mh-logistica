@@ -24,7 +24,8 @@ import { getCatalogo } from "@/lib/categorias-server";
 //     "subcategoria": "<MH Sub Categoria Equipo>",
 //     "fotoUrl": "data:image/jpeg;base64,...",      // o link http(s)
 //     "ciudad": "...", "territorio": "...", "ciudadImportacion": "...",
-//     "precioCompra": 21025.00                      // valor del equipo en USD
+//     "precioVenta": 25000.00,                      // "Precio de la Unidad" de la fila, USD; es el valor que ve Logística
+//     "precioCompra": 21025.00                      // USD
 //   },
 //   "cliente": {
 //     "customer": "...", "nombre": "...", "nombreContacto": "...",
@@ -83,6 +84,7 @@ export async function POST(req: NextRequest) {
       ciudad: equipo?.ciudad,
       territorio: equipo?.territorio,
       ciudadImportacion: equipo?.ciudadImportacion,
+      precioVenta: equipo?.precioVenta,
       precioCompra: equipo?.precioCompra,
       fotoUrl: await fotoParaGuardar(equipo?.fotoUrl, erpFilaId),
       clienteCustomer: cliente?.customer,
