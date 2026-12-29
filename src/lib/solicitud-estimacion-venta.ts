@@ -11,6 +11,13 @@ const objeto = <T extends z.ZodRawShape>(shape: T) => z.preprocess(sinNulos, z.o
 
 const id = (max = 140) => z.string({ message: "es obligatorio" }).trim().min(1, "es obligatorio").max(max);
 
+// Montos solo informativos: si traen más de 2 decimales (conversión de moneda en
+// el ERP) se redondean en vez de rechazar la solicitud.
+const montoInformativo = z.preprocess((v) => {
+  const n = typeof v === "string" && v.trim() !== "" ? Number(v) : v;
+  return typeof n === "number" && Number.isFinite(n) ? redondear2(n) : v;
+}, montoFlexible);
+
 export const solicitudVentaSchema = objeto({
   erpEquipoId: id(),
   erpFilaId: id(),
@@ -22,13 +29,11 @@ export const solicitudVentaSchema = objeto({
     ciudad: textoCorto(150),
     territorio: textoCorto(150),
     ciudadImportacion: textoCorto(150),
-    // Valor real del equipo: precio de compra en USD (mismo campo que ya manda
-    // Compras). Es solo informativo: si trae más de 2 decimales (conversión de
-    // moneda en el ERP) se redondea en vez de rechazar la solicitud.
-    precioCompra: z.preprocess((v) => {
-      const n = typeof v === "string" && v.trim() !== "" ? Number(v) : v;
-      return typeof n === "number" && Number.isFinite(n) ? redondear2(n) : v;
-    }, montoFlexible),
+    // Valor del equipo al cotizar: "Precio de la Unidad" que captura el vendedor
+    // en la fila (USD). Es el que se muestra en Por cotizar.
+    precioVenta: montoInformativo,
+    // Precio de compra (USD): se guarda, no se muestra a quien cotiza Ventas.
+    precioCompra: montoInformativo,
   }).optional(),
   cliente: objeto({
     customer: textoCorto(140),
@@ -58,12 +63,5 @@ export const solicitudVentaSchema = objeto({
     ctx.addIssue({ code: "custom", path: ["equipo", "nombre"], message: "es obligatorio" });
   }
 });
-
-// Valor del equipo que se muestra al cotizar: el que mandó Ventas o, si no
-// vino, el que mandó Compras para ese mismo equipo. El ERP manda 0 cuando el
-// campo está vacío, así que 0 cuenta como "sin dato".
-export function valorDelEquipo(deVentas: number | null | undefined, deCompras: number | null | undefined): number | null {
-  return deVentas || deCompras || null;
-}
 
 export type SolicitudVentaEntrante = z.infer<typeof solicitudVentaSchema>;

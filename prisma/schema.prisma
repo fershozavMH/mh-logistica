@@ -391,8 +391,9 @@ model SolicitudEstimacionVenta {
   ciudad            String?            // dónde está el equipo
   territorio        String?
   ciudadImportacion String?            // aduana / ciudad de importación
-  // Valor del equipo (precio de compra, USD). Si no viene, Por cotizar muestra
-  // el que mandó Compras para el mismo equipo (SolicitudEstimacion).
+  // Valor del equipo que se muestra al cotizar: "Precio de la Unidad" que puso
+  // el vendedor (USD). precioCompra se guarda si el ERP lo manda, no se muestra.
+  precioVenta       Float?
   precioCompra      Float?
 
   clienteCustomer   String?            // name del Customer en el ERP
