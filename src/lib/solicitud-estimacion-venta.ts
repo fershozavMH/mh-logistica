@@ -64,4 +64,20 @@ export const solicitudVentaSchema = objeto({
   }
 });
 
+// Nombres de los campos que mandó el ERP, para diagnosticar un dato que no
+// llega ("Sin dato del ERP"). Solo nombres, nunca datos del cliente; el valor se
+// anota únicamente en los campos de precio y de aduana.
+export function camposRecibidos(body: unknown): string {
+  const esObjeto = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+  const lista = (o: Record<string, unknown>) =>
+    Object.entries(o)
+      .filter(([, v]) => !esObjeto(v))
+      .map(([k, v]) => (/preci|valor|aduana|importacion/i.test(k) ? `${k}=${String(JSON.stringify(v)).slice(0, 60)}` : k))
+      .join(", ");
+  if (!esObjeto(body)) return "";
+  const partes = [`raíz: ${lista(body)}`];
+  for (const [k, v] of Object.entries(body)) if (esObjeto(v)) partes.push(`${k}: ${lista(v)}`);
+  return partes.join(" | ").slice(0, 1500);
+}
+
 export type SolicitudVentaEntrante = z.infer<typeof solicitudVentaSchema>;
