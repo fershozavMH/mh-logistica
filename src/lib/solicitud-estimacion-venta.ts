@@ -42,7 +42,12 @@ export const solicitudVentaSchema = objeto({
     direccionPostal: textoCorto(1000),
     ciudadDestino: textoCorto(150),
     codigoPostal: textoCorto(20),
+    // "Aduana a Cotizar" de la fila: el ERP la manda aquí, no en equipo
+    ciudadImportacion: textoCorto(150),
   }).optional(),
+  // "Precio de la Unidad" de la fila (precio de VENTA, USD). El ERP lo manda en
+  // la raíz y con este nombre, aunque no es el de compra (visto el 2026-12-29).
+  precioCompra: montoInformativo,
   // "Notas de la Cotización" de la fila y el vendedor que la pide
   notas: textoCorto(2000),
   solicitadoPor: textoCorto(150),
@@ -63,6 +68,15 @@ export const solicitudVentaSchema = objeto({
     ctx.addIssue({ code: "custom", path: ["equipo", "nombre"], message: "es obligatorio" });
   }
 });
+
+// Precio de venta y aduana, vengan donde los manda hoy el ERP (raíz y cliente)
+// o dentro de equipo. 0 cuenta como sin dato.
+export function precioYAduana(d: SolicitudVentaEntrante) {
+  return {
+    precioVenta: d.equipo?.precioVenta || d.precioCompra || undefined,
+    ciudadImportacion: d.equipo?.ciudadImportacion ?? d.cliente?.ciudadImportacion,
+  };
+}
 
 // Nombres de los campos que mandó el ERP, para diagnosticar un dato que no
 // llega ("Sin dato del ERP"). Solo nombres, nunca datos del cliente; el valor se
