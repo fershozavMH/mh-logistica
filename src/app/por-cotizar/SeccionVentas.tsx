@@ -1,4 +1,4 @@
-import { MapPin, User } from "lucide-react";
+import { DollarSign, MapPin, User } from "lucide-react";
 import { Card, CardHeader, EmptyState, Pill } from "@/components/ui";
 import FormEstimacionVenta from "@/components/FormEstimacionVenta";
 import SubmitButton from "@/components/SubmitButton";
@@ -6,6 +6,7 @@ import { capturarEstimacionVenta, reenviarEstimacionVenta } from "@/lib/actions"
 import { prisma } from "@/lib/prisma";
 import { formatFecha } from "@/lib/constants";
 import { BarraDescartar, BotonDescartar, CasillaDescartar, Clasificacion } from "./Limpieza";
+import { valorDelEquipo } from "@/lib/solicitud-estimacion-venta";
 import type { Catalogo, Subcategoria } from "@/lib/categorias";
 import { referenciaImportacion } from "@/lib/categorias-server";
 import type { Rango } from "@/lib/semaforo";
@@ -31,10 +32,23 @@ async function getIdsConFoto() {
   return new Set(filas.map((f) => f.id));
 }
 
+// Precio de compra que mandó Compras por equipo (código EQUI), para las
+// solicitudes de Ventas que no lo traen. No importa si aquella ya se cotizó o
+// se canceló: el valor del equipo es el mismo. Las descartadas son pruebas.
+async function getPreciosDeCompras(solicitudes: SolicitudVenta[]) {
+  const codigos = [...new Set(solicitudes.flatMap((s) => (s.equipoCodigo && !s.precioCompra ? [s.equipoCodigo] : [])))];
+  if (codigos.length === 0) return new Map<string, number | null>();
+  const filas = await prisma.solicitudEstimacion.findMany({
+    where: { erpEquipoId: { in: codigos }, descartadaAt: null },
+    select: { erpEquipoId: true, precioCompra: true },
+  });
+  return new Map(filas.map((f) => [f.erpEquipoId, f.precioCompra]));
+}
+
 const dinero = (n: number | null, moneda: string) =>
   (n ?? 0).toLocaleString("es-MX", { style: "currency", currency: moneda, minimumFractionDigits: 2 });
 
-function Datos({ s, conFoto }: { s: SolicitudVenta; conFoto: boolean }) {
+function Datos({ s, conFoto, valor }: { s: SolicitudVenta; conFoto: boolean; valor: number | null }) {
   const cliente = [s.clienteNombre, s.clienteCustomer && s.clienteCustomer !== s.clienteNombre && `(${s.clienteCustomer})`]
     .filter(Boolean)
     .join(" ");
@@ -66,6 +80,18 @@ function Datos({ s, conFoto }: { s: SolicitudVenta; conFoto: boolean }) {
             <span className="text-ink-muted">Destino:</span>{" "}
             {[s.ciudadDestino, s.codigoPostal && `CP ${s.codigoPostal}`].filter(Boolean).join(", ") || "—"}
           </span>
+        </p>
+        <p className="flex flex-wrap items-center gap-2 text-ink-secondary">
+          <DollarSign size={14} className="text-ink-muted" />
+          <span className="text-ink-muted">Valor del equipo:</span>
+          {valor != null ? (
+            <>
+              <span className="font-semibold text-ink-primary">{dinero(valor, "USD")}</span>
+              <span className="text-xs text-ink-muted">(precio de compra)</span>
+            </>
+          ) : (
+            <span>Sin dato del ERP</span>
+          )}
         </p>
         <p className="flex flex-wrap items-center gap-2 text-ink-secondary">
           <User size={14} className="text-ink-muted" />
@@ -135,7 +161,8 @@ export default async function SeccionVentas({
 }) {
   const extras = { catalogo, subcategorias, soloLectura };
   const referencia = (s: SolicitudVenta) => referenciaImportacion({ ...s, aduana: s.ciudadImportacion }, catalogo, rangos);
-  const idsConFoto = await getIdsConFoto();
+  const [idsConFoto, preciosDeCompras] = await Promise.all([getIdsConFoto(), getPreciosDeCompras(solicitudes)]);
+  const valor = (s: SolicitudVenta) => valorDelEquipo(s.precioCompra, s.equipoCodigo ? preciosDeCompras.get(s.equipoCodigo) : null);
   const pendientes = solicitudes.filter((s) => s.estatus === "Pendiente");
   const estimadas = solicitudes.filter((s) => s.estatus === "Estimada");
 
@@ -155,7 +182,7 @@ export default async function SeccionVentas({
               <div key={s.id} className="p-5 space-y-3">
                 <Encabezado s={s} extras={extras} />
                 {s.estimadoAt && <Pill tone="orange">Reabierta por Ventas</Pill>}
-                <Datos s={s} conFoto={idsConFoto.has(s.id)} />
+                <Datos s={s} conFoto={idsConFoto.has(s.id)} valor={valor(s)} />
                 {!soloLectura && <Formulario s={s} referencia={referencia(s)} />}
               </div>
             ))}
@@ -175,7 +202,7 @@ export default async function SeccionVentas({
                     <Encabezado s={s} extras={extras} />
                     {s.erpEnviado ? <Pill tone="green">✓ Cotizado</Pill> : <Pill tone="orange">No confirmada por el ERP</Pill>}
                   </div>
-                  <Datos s={s} conFoto={idsConFoto.has(s.id)} />
+                  <Datos s={s} conFoto={idsConFoto.has(s.id)} valor={valor(s)} />
                   <p className="text-xs text-ink-muted">
                     Estimó {s.estimadoPor} el {formatFecha(s.estimadoAt)} · Flete USA {dinero(s.costoFleteUSA, "USD")} /{" "}
                     {dinero(s.precioFleteUSA, "USD")} · Importación {dinero(s.costoImportacion, "USD")} /{" "}
