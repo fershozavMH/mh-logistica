@@ -50,7 +50,7 @@ export const foto = z
   });
 
 // Acepta número o texto numérico ("22500.00") para no depender del serializador del ERP.
-const montoFlexible = z.preprocess(
+export const montoFlexible = z.preprocess(
   (v) => (typeof v === "string" && v.trim() !== "" ? Number(v) : v === "" || v === null ? undefined : v),
   monto.optional()
 );

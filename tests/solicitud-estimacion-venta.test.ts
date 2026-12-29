@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { solicitudVentaSchema } from "@/lib/solicitud-estimacion-venta";
+import { solicitudVentaSchema, valorDelEquipo } from "@/lib/solicitud-estimacion-venta";
 
 const ejemplo = JSON.parse(readFileSync(new URL("./fixtures/solicitud-estimacion-venta-ejemplo.json", import.meta.url), "utf8"));
 
@@ -83,4 +83,24 @@ test("guarda usuarioErp (para regresarlo en log_estimacion_venta)", () => {
   });
   assert.ok(r.success, r.success ? "" : JSON.stringify(r.error.issues));
   assert.equal(r.data.usuarioErp, "vendedor@machineryhunters.com");
+});
+
+test("precioCompra: valor del equipo, opcional, como número o texto", () => {
+  const con = (precioCompra: unknown) =>
+    solicitudVentaSchema.safeParse({ erpEquipoId: "EQUI-1", erpFilaId: "fila-1", equipo: { nombre: "Retro", precioCompra } });
+  for (const [v, esperado] of [[21025, 21025], ["21025.50", 21025.5], [21025.123456, 21025.12], [null, undefined], ["", undefined]] as const) {
+    const r = con(v);
+    assert.ok(r.success, `valor ${JSON.stringify(v)}`);
+    assert.equal(r.data.equipo?.precioCompra, esperado);
+  }
+  assert.ok(!con(-1).success);
+  assert.ok(!con("abc").success);
+});
+
+test("valorDelEquipo: primero el de Ventas, luego el de Compras; 0 es sin dato", () => {
+  assert.equal(valorDelEquipo(30000, 21025), 30000);
+  assert.equal(valorDelEquipo(null, 21025), 21025);
+  assert.equal(valorDelEquipo(0, 21025), 21025);
+  assert.equal(valorDelEquipo(0, 0), null);
+  assert.equal(valorDelEquipo(undefined, undefined), null);
 });

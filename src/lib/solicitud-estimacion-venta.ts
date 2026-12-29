@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { textoCorto } from "@/lib/validacion";
-import { foto, sinNulos } from "@/lib/solicitud-estimacion";
+import { redondear2, textoCorto } from "@/lib/validacion";
+import { foto, montoFlexible, sinNulos } from "@/lib/solicitud-estimacion";
 
 // Contrato de POST /api/erp/solicitudes-estimacion-venta: lo que manda el ERP
 // cuando Ventas pide a Logística cuánto cuesta llevar un equipo a un cliente.
@@ -22,6 +22,13 @@ export const solicitudVentaSchema = objeto({
     ciudad: textoCorto(150),
     territorio: textoCorto(150),
     ciudadImportacion: textoCorto(150),
+    // Valor real del equipo: precio de compra en USD (mismo campo que ya manda
+    // Compras). Es solo informativo: si trae más de 2 decimales (conversión de
+    // moneda en el ERP) se redondea en vez de rechazar la solicitud.
+    precioCompra: z.preprocess((v) => {
+      const n = typeof v === "string" && v.trim() !== "" ? Number(v) : v;
+      return typeof n === "number" && Number.isFinite(n) ? redondear2(n) : v;
+    }, montoFlexible),
   }).optional(),
   cliente: objeto({
     customer: textoCorto(140),
@@ -51,5 +58,12 @@ export const solicitudVentaSchema = objeto({
     ctx.addIssue({ code: "custom", path: ["equipo", "nombre"], message: "es obligatorio" });
   }
 });
+
+// Valor del equipo que se muestra al cotizar: el que mandó Ventas o, si no
+// vino, el que mandó Compras para ese mismo equipo. El ERP manda 0 cuando el
+// campo está vacío, así que 0 cuenta como "sin dato".
+export function valorDelEquipo(deVentas: number | null | undefined, deCompras: number | null | undefined): number | null {
+  return deVentas || deCompras || null;
+}
 
 export type SolicitudVentaEntrante = z.infer<typeof solicitudVentaSchema>;
