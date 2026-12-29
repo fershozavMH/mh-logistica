@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { solicitudVentaSchema } from "@/lib/solicitud-estimacion-venta";
+import { camposRecibidos, solicitudVentaSchema } from "@/lib/solicitud-estimacion-venta";
 
 const ejemplo = JSON.parse(readFileSync(new URL("./fixtures/solicitud-estimacion-venta-ejemplo.json", import.meta.url), "utf8"));
 
@@ -97,4 +97,11 @@ test("precioVenta y precioCompra: opcionales, como número o texto", () => {
     assert.ok(!con(-1).success);
     assert.ok(!con("abc").success);
   }
+});
+
+test("camposRecibidos: nombres de campos, sin datos del cliente", () => {
+  const t = camposRecibidos({ erpFilaId: "fila-1", precio: 7500, equipo: { nombre: "Retro", aduana: "Tijuana" }, cliente: { nombre: "Juan Pérez" } });
+  assert.equal(t, 'raíz: erpFilaId, precio=7500 | equipo: nombre, aduana="Tijuana" | cliente: nombre');
+  assert.ok(!camposRecibidos(ejemplo).includes("Pérez"));
+  assert.equal(camposRecibidos(null), "");
 });

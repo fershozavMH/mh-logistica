@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { verificarPeticionERP, leerJSON, respuestaError, mensajeValidacion, ipDe } from "@/lib/erp-auth";
-import { solicitudVentaSchema } from "@/lib/solicitud-estimacion-venta";
+import { camposRecibidos, solicitudVentaSchema } from "@/lib/solicitud-estimacion-venta";
 import { normalizarFoto } from "@/lib/imagenes";
 import { registrarAuditoria } from "@/lib/audit";
 import { codigoEquipo } from "@/lib/erp-equipo";
@@ -49,6 +49,7 @@ export async function POST(req: NextRequest) {
   const leido = await leerJSON(req);
   if (!leido.ok) return leido.res;
 
+  console.info("[api/erp/solicitudes-estimacion-venta] campos", camposRecibidos(leido.body));
   const parsed = solicitudVentaSchema.safeParse(leido.body);
   if (!parsed.success) {
     return respuestaError(400, `Datos inválidos — ${mensajeValidacion(parsed.error.issues)}`);
